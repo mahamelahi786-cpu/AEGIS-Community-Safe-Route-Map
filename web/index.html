@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AEGIS | Community Safe Route Map</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <header class="site-header">
+        <div class="brand">
+            <h1>AEGIS</h1>
+            <p>Community Safe Route Map</p>
+        </div>
+        <span id="server-status" role="status">
+            Checking server...
+        </span>
+    </header>
+    <main class="auth-layout">
+        <section class="intro-panel">
+            <span class="eyebrow">COMMUNITY-POWERED SAFETY</span>
+            <h2>Stay informed.<br>Travel smarter.</h2>
+            <p>
+                Report community hazards, explore risk-aware
+                routes and help others make informed decisions.
+            </p>
+            <div class="feature">
+                <h3>Report hazards</h3>
+                <p>Share road hazards with your community.</p>
+            </div>
+            <div class="feature">
+                <h3>Explore routes</h3>
+                <p>Compare shortest and risk-aware routes.</p>
+            </div>
+            <div class="feature">
+                <h3>Community verification</h3>
+                <p>Confirm reports and help keep information updated.</p>
+            </div>
+            <div class="pilot-label">
+                Gulberg, Lahore | Simulated pilot area
+            </div>
+        </section>
+        <section class="auth-panel">
+            <div class="auth-tabs">
+                <button id="login-tab" class="tab active"
+                        type="button" aria-pressed="true">
+                    Sign in
+                </button>
+                <button id="signup-tab" class="tab"
+                        type="button" aria-pressed="false">
+                    Create account
+                </button>
+            </div>
+            <h2 id="form-title">Welcome back</h2>
+            <p id="form-description">
+                Sign in to explore your community.
+            </p>
+            <form id="auth-form" novalidate>
+                <label for="username">Username</label>
+                <input type="text"
+                       id="username"
+                       name="username"
+                       placeholder="Enter your username"
+                       autocomplete="username"
+                       aria-describedby="username-error"
+                       required>
+                <p id="username-error" class="field-error" aria-live="polite"></p>
+                <label for="password">Password</label>
+                <input type="password"
+                       id="password"
+                       name="password"
+                       placeholder="Enter your password"
+                       autocomplete="current-password"
+                       aria-describedby="password-error"
+                       required>
+                <p id="password-error" class="field-error" aria-live="polite"></p>
+                <label class="password-toggle">
+
+                    <input type="checkbox" id="show-password">
+
+                    Show password
+
+                </label>
+                <button type="submit"
+                        id="submit-button"
+                        class="primary-button">
+
+                    Sign in
+
+                </button>
+
+            </form>
+            <p id="message" role="status" aria-live="polite"></p>
+        </section>
+    </main>
+    <footer>
+        <p>
+            AEGIS provides community-reported information,
+            not a guarantee of safety.
+        </p>
+
+        <p>DSA Final Project | AEGIS</p>
+    </footer>
+
+    <script src="js/config.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/config.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+
+
+</body>
+</html>

@@ -1,0 +1,255 @@
+:root{
+    --navy: #123044;
+    --teal: #0f766e;
+    --teal-dark: #115e59;
+    --background: #edf3f5;
+    --white: #ffffff;
+    --text: #183344;
+    --muted: #526875;
+    --border: #b8c8d0;
+    --error: #b91c1c;
+}
+
+*{
+    box-sizing: border-box;
+}
+
+body{
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: var(--background);
+    color: var(--text);
+    line-height: 1.6;
+    min-height: 100vh;
+}
+
+.site-header{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 15px;
+    background: var(--white);
+    padding: 18px 6%;
+    border-bottom: 1px solid var(--border);
+}
+
+.brand h1{
+    margin: 0;
+    color: var(--navy);
+    letter-spacing: 4px;
+}
+
+.brand p{
+    margin: 0;
+    font-size: 14px;
+    color: var(--muted);
+}
+
+#server-status{
+    font-size: 14px;
+    padding: 8px 14px;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+}
+
+.auth-layout{
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    max-width: 1100px;
+    margin: 50px auto;
+    padding: 0 20px;
+    gap: 25px;
+}
+
+.intro-panel{
+    background: var(--navy);
+    color: var(--white);
+    padding: 40px;
+    border-radius: 16px;
+}
+
+.eyebrow{
+    color: #99f6e4;
+    font-size: 12px;
+    font-weight: bold;
+    letter-spacing: 2px;
+}
+
+.intro-panel h2{
+    font-size: clamp(28px, 4vw, 42px);
+    line-height: 1.2;
+    margin: 20px 0;
+}
+
+.intro-panel p{
+    color: #d5e4eb;
+}
+
+.feature{
+    border-left: 3px solid #5eead4;
+    padding-left: 16px;
+    margin-top: 25px;
+}
+
+.feature h3{
+    margin: 0;
+    font-size: 17px;
+}
+
+.feature p{
+    margin: 4px 0;
+    font-size: 14px;
+}
+
+.pilot-label{
+    margin-top: 30px;
+    padding: 12px;
+    background: #23485d;
+    border-radius: 8px;
+    font-size: 13px;
+}
+
+.auth-panel{
+    background: var(--white);
+    border-radius: 16px;
+    padding: 35px;
+    box-shadow: 0 8px 25px rgba(18, 48, 68, 0.08);
+}
+
+.auth-tabs{
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 30px;
+}
+
+.tab{
+    flex: 1;
+    padding: 14px 8px;
+    background: transparent;
+    color: var(--muted);
+    border: none;
+    border-bottom: 3px solid transparent;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.tab.active{
+    color: var(--teal);
+    border-bottom-color: var(--teal);
+    font-weight: bold;
+}
+
+.auth-panel h2{
+    margin-bottom: 5px;
+}
+
+#form-description{
+    color: var(--muted);
+    margin-top: 0;
+    margin-bottom: 25px;
+}
+
+label{
+    display: block;
+    font-size: 14px;
+    font-weight: bold;
+    margin-bottom: 6px;
+}
+
+input[type="text"],
+input[type="password"]{
+    width: 100%;
+    padding: 13px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 16px;
+    margin-bottom: 20px;
+}
+
+.password-toggle{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: normal;
+    margin-bottom: 22px;
+}
+
+.primary-button{
+    width: 100%;
+    padding: 14px;
+    background: var(--teal);
+    color: var(--white);
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.primary-button:hover{
+    background: var(--teal-dark);
+}
+
+button:disabled{
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+button:focus-visible,
+input:focus-visible{
+    outline: 3px solid #0072b2;
+    outline-offset: 3px;
+}
+
+#message{
+    min-height: 24px;
+    font-size: 14px;
+    margin-top: 18px;
+}
+
+.error{
+    color: var(--error);
+}
+
+.success{
+    color: var(--teal-dark);
+}
+
+footer{
+    text-align: center;
+    color: var(--muted);
+    padding: 20px;
+    font-size: 13px;
+}
+
+@media(max-width: 700px){
+
+    .auth-layout{
+        grid-template-columns: 1fr;
+        margin: 25px auto;
+    }
+
+    .intro-panel,
+    .auth-panel{
+        padding: 25px;
+    }
+
+    .site-header{
+        padding: 15px 20px;
+    }
+}
+
+.field-error{
+    color: var(--error);
+    font-size: 13px;
+    margin: -14px 0 18px;
+}
+
+.field-error:empty{
+    display: none;
+}
+
+input.invalid{
+    border: 1px solid var(--error);
+}
