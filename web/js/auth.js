@@ -141,8 +141,7 @@ authForm.addEventListener("submit", async function(event){
         else{
             await login(username, password);
             passwordInput.value = "";
-            showMessage("Signed in successfully.", "success");
-            // Redirect to map.html once the map page is ready.
+            window.location.href = "map.html";
         }
     }
     catch(error){
@@ -172,3 +171,17 @@ passwordInput.addEventListener("input", function(){
         passwordInput.removeAttribute("aria-invalid");
     }
 });
+
+const logoutMessage = sessionStorage.getItem("logout_message");
+
+if(logoutMessage){
+    const snackbar = document.createElement("div");
+    snackbar.className = "snackbar";
+    snackbar.setAttribute("role", "status");
+    snackbar.textContent = logoutMessage;
+    document.body.appendChild(snackbar);
+    sessionStorage.removeItem("logout_message");
+    setTimeout(function(){
+        snackbar.remove();
+    }, 4000);
+}

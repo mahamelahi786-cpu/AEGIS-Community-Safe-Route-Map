@@ -1,0 +1,620 @@
+let staticMap = null;
+let dynamicMap = null;
+
+let mapVersion = -1;
+let selectedCell = null;
+
+let cellButtons = [];
+
+let pollingTimer = null;
+let refreshSeconds = 2;
+
+let currentUser = null;
+let requestInProgress = false;
+
+const cityGrid = document.getElementById("city-grid");
+const locationDetails = document.getElementById("location-details");
+const hazardList = document.getElementById("hazard-list");
+
+const reportForm = document.getElementById("report-form");
+const reportButton = document.getElementById("report-button");
+const reportLocation = document.getElementById("report-location");
+const hazardType = document.getElementById("hazard-type");
+const hazardSeverity = document.getElementById("hazard-severity");
+
+const mapMessage = document.getElementById("map-message");
+const reportMessage = document.getElementById("report-message");
+
+function getCellIndex(x, y){
+    return y * staticMap.width + x;
+}
+
+function getTerrainName(terrain){
+    if(terrain === 0){
+        return "Building";
+    }
+    if(terrain === 1){
+        return "Road";
+    }
+    if(terrain === 2){
+        return "Landmark";
+    }
+
+    return "Unknown";
+}
+
+function getTerrainClass(terrain){
+    if(terrain === 0){
+        return "building";
+    }
+    if(terrain === 1){
+        return "road";
+    }
+    if(terrain === 2){
+        return "landmark";
+    }
+
+    return "";
+}
+
+function getRiskClass(risk){
+    if(risk <= 0){
+        return "";
+    }
+    if(risk <= 2){
+        return "risk-low";
+    }
+    if(risk <= 4){
+        return "risk-medium";
+    }
+
+    return "risk-high";
+}
+
+function showMessage(element, message, isError = false){
+    element.textContent = message;
+    element.className = isError ? "error" : "success";
+}
+
+function renderStaticMap(){
+    cityGrid.replaceChildren();
+    cellButtons = [];
+
+    cityGrid.style.gridTemplateColumns =
+        `repeat(${staticMap.width}, minmax(24px, 1fr))`;
+
+    for(let y = 0; y < staticMap.height; y++){
+
+        for(let x = 0; x < staticMap.width; x++){
+
+            const index = getCellIndex(x, y);
+            const terrain = staticMap.terrain[index];
+
+            const button = document.createElement("button");
+
+            button.type = "button";
+            button.className = "map-cell " + getTerrainClass(terrain);
+
+            button.setAttribute(
+                "aria-label",
+                getTerrainName(terrain) + " at (" + x + ", " + y + ")"
+            );
+
+            button.title = getTerrainName(terrain) +
+                " (" + x + ", " + y + ")";
+
+            if(terrain === 0){
+                button.disabled = true;
+            }
+
+            else{
+                button.setAttribute("aria-pressed", "false");
+
+                button.addEventListener("click", function(){
+                    selectCell(x, y);
+                });
+            }
+
+            if(terrain === 2){
+                button.textContent = "L";
+            }
+
+            cityGrid.appendChild(button);
+            cellButtons.push(button);
+        }
+    }
+
+    document.getElementById("map-dimensions").textContent =
+        staticMap.width + " × " + staticMap.height;
+}
+
+function selectCell(x, y){
+    const index = getCellIndex(x, y);
+
+    if(staticMap.terrain[index] === 0){
+        return;
+    }
+
+    if(selectedCell !== null){
+
+        const oldIndex = getCellIndex(
+            selectedCell.x, selectedCell.y
+        );
+
+        cellButtons[oldIndex].classList.remove("selected");
+
+        cellButtons[oldIndex].setAttribute(
+            "aria-pressed", "false"
+        );
+    }
+
+    selectedCell = {
+        x: x,
+        y: y
+    };
+
+    cellButtons[index].classList.add("selected");
+    cellButtons[index].setAttribute("aria-pressed", "true");
+
+    renderLocationDetails();
+}
+
+function renderDynamicMap(){
+    for(let i = 0; i < cellButtons.length; i++){
+        const button = cellButtons[i];
+        const terrain = staticMap.terrain[i];
+        const risk = dynamicMap.risk[i];
+
+        const x = i % staticMap.width;
+        const y = Math.floor(i / staticMap.width);
+
+        button.classList.remove("risk-low","risk-medium","risk-high");
+        const riskClass = getRiskClass(risk);
+        if(terrain !== 0 && riskClass !== ""){
+            button.classList.add(riskClass);
+        }
+
+        if(risk > 0 && terrain !== 0){
+            button.textContent = terrain === 2 ? "L!" : "!";
+        }
+        else{
+            button.textContent = terrain === 2 ? "L" : "";
+        }
+
+        const description = getTerrainName(terrain) + " at (" + x + ", " + y + "), Risk: " + risk;
+        button.title = description;
+        button.setAttribute("aria-label", description);
+    }
+
+    updateStatistics();
+    renderLocationDetails();
+}
+
+function updateStatistics(){
+    let active = dynamicMap.hazards.length;
+    let trusted = 0;
+    for(const hazard of dynamicMap.hazards){
+        if(hazard.trusted){
+            trusted++;
+        }
+    }
+    let pending = active - trusted;
+    document.getElementById("active-count").textContent = active;
+    document.getElementById("trusted-count").textContent = trusted;
+    document.getElementById("pending-count").textContent = pending;
+    document.getElementById("day-night-status").textContent =
+        dynamicMap.isNight ? "Night Mode" : "Day Mode";
+    document.getElementById("last-updated").textContent =
+        "Last updated: " + new Date().toLocaleTimeString();
+}
+
+function renderLocationDetails(){
+    if(selectedCell === null){
+        reportButton.disabled = true;
+        return;
+    }
+    const x = selectedCell.x;
+    const y = selectedCell.y;
+    const index = getCellIndex(x, y);
+    const terrain = staticMap.terrain[index];
+    const zone = staticMap.zone[index];
+    const street = staticMap.street[index];
+    locationDetails.replaceChildren();
+
+    const details = [
+        "Coordinates: (" + x + ", " + y + ")",
+        "Location type: " + getTerrainName(terrain),
+        "Zone ID: " + zone,
+        "Street ID: " + street,
+        "Current risk: " + (dynamicMap ? dynamicMap.risk[index] : "Loading...")
+    ];
+
+    for(const detail of details){
+        const paragraph = document.createElement("p");
+        paragraph.textContent = detail;
+        locationDetails.appendChild(paragraph);
+    }
+
+    reportLocation.textContent =
+        "Reporting at (" + x + ", " + y + ")";
+
+    reportButton.disabled = !dynamicMap || !currentUser || dynamicMap.lockMode || requestInProgress;
+    renderHazardList();
+}
+
+function renderHazardList(){
+    hazardList.replaceChildren();
+    if(selectedCell === null || dynamicMap === null){
+        hazardList.textContent = "Waiting for hazard data...";
+        return;
+    }
+
+    const hazards = dynamicMap.hazards.filter(function(hazard){
+        return hazard.x === selectedCell.x && hazard.y === selectedCell.y;
+    });
+
+    if(hazards.length === 0){
+        hazardList.textContent = "No active hazards at this location.";
+        return;
+    }
+
+    for(const hazard of hazards){
+        const card = createHazardCard(hazard);
+        hazardList.appendChild(card);
+    }
+}
+
+function createHazardCard(hazard){
+    const card = document.createElement("div");
+    card.className = "hazard-card";
+    const heading = document.createElement("h4");
+    heading.textContent = hazard.name;
+    card.appendChild(heading);
+    const status = document.createElement("p");
+    status.textContent = hazard.trusted ? "Trusted" : "Pending";
+    status.className = hazard.trusted ?
+        "trusted-label" : "pending-label";
+
+    card.appendChild(status);
+    const details = [
+        "Severity: " + hazard.severity,
+        "Risk: " + hazard.risk,
+        "Confirmations: " + hazard.confirms,
+        "Fixed votes: " + hazard.fixedVotes,
+        "Reported: " + new Date(hazard.createdAt * 1000).toLocaleString(),
+        "Expires: " + new Date(hazard.expiresAt * 1000).toLocaleString()
+    ];
+
+    for(const detail of details){
+        const paragraph = document.createElement("p");
+        paragraph.textContent = detail;
+        card.appendChild(paragraph);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "hazard-actions";
+
+    const stillButton = document.createElement("button");
+    stillButton.type = "button";
+    stillButton.className = "secondary-button";
+    stillButton.textContent = "Still There";
+
+    const fixedButton = document.createElement("button");
+    fixedButton.type = "button";
+    fixedButton.className = "secondary-button";
+    fixedButton.textContent = "Fixed";
+
+    const votingDisabled = !currentUser || dynamicMap.lockMode || requestInProgress; 
+    
+    stillButton.disabled = votingDisabled || currentUser?.id === hazard.reporterId;
+
+    fixedButton.disabled = votingDisabled;
+
+    stillButton.addEventListener("click", function(){
+        submitVote(hazard.id, "still");
+    });
+
+    fixedButton.addEventListener("click", function(){
+        submitVote(hazard.id, "fixed");
+    });
+
+    actions.appendChild(stillButton);
+    actions.appendChild(fixedButton);
+
+    card.appendChild(actions);
+
+    return card;
+}
+
+async function loadStaticMap(){
+    const data = await getStaticMap();
+    if(!Number.isInteger(data.width) || !Number.isInteger(data.height) || data.width <= 0 || data.height <= 0 || data.width > 256 || data.height > 256){
+        throw new Error("Invalid map dimensions.");
+    }
+    const totalCells = data.width * data.height;
+    if(!Array.isArray(data.terrain) || !Array.isArray(data.zone) || !Array.isArray(data.street) || data.terrain.length !== totalCells || data.zone.length !== totalCells || data.street.length !== totalCells){
+        throw new Error("Invalid static map data.");
+    }
+
+    staticMap = data;
+    selectedCell = null;
+    renderStaticMap();
+}
+
+async function loadDynamicMap(){
+    const data = await getDynamicMap(mapVersion);
+    if(data.unchanged === true){
+        document.getElementById("last-updated").textContent = "Last checked: " + new Date().toLocaleTimeString();
+        return;
+    }
+    const totalCells = staticMap.width * staticMap.height;
+    if(!Array.isArray(data.risk) || data.risk.length !== totalCells || !Array.isArray(data.hazards) || !Number.isSafeInteger(data.version)){
+        throw new Error("Invalid dynamic map data.");
+    }
+    dynamicMap = data;
+    mapVersion = data.version;
+    if(Number.isInteger(data.refreshSeconds) && data.refreshSeconds > 0){
+        refreshSeconds = data.refreshSeconds;
+    }
+
+    renderDynamicMap();
+    if(dynamicMap.lockMode){
+        showMessage(mapMessage, "Reporting and voting are temporarily locked.", true);
+    }
+    else{
+        showMessage(mapMessage, "");
+    }
+}
+
+async function pollMap(){
+    try{
+        if(!requestInProgress){
+            await loadDynamicMap();
+            showMessage(document.getElementById("server-status"), "Server connected");
+        }
+    }
+    catch(error){
+        showMessage(mapMessage, error.message, true);
+        showMessage(document.getElementById("server-status"), "Connection problem", true);
+        dynamicMap = null;
+        mapVersion = -1;
+        renderLocationDetails();
+    }
+    finally{
+        pollingTimer = setTimeout(pollMap, refreshSeconds * 1000);
+    }
+}
+
+function startPolling(){
+    clearTimeout(pollingTimer);
+    pollingTimer = setTimeout(pollMap, refreshSeconds * 1000);
+}
+
+function stopPolling(){
+    clearTimeout(pollingTimer);
+}
+
+function testMap(){
+    const width = 20;
+    const height = 20;
+    staticMap = {
+        width: width,
+        height: height,
+        terrain: [],
+        zone: [],
+        street: []
+    };
+
+    for(let y = 0; y < height; y++){
+        for(let x = 0; x < width; x++){
+            const isRoad = x % 5 === 2 || y % 5 === 2;
+            const zone = Math.floor(y / 10) * 4 + Math.floor(x / 5) + 1;
+            staticMap.terrain.push(isRoad ? 1 : 0);
+            staticMap.zone.push(zone);
+            staticMap.street.push(isRoad ? 9 : 0);
+        }
+    }
+
+    const landmarks = [[2, 3], [7, 3], [12, 4], [17, 4], [3, 12], [7, 14], [12, 14], [17, 14], [4, 7], [14, 7], [9, 17], [14, 17]];
+
+    for(const landmark of landmarks){
+        const index = getCellIndex(landmark[0], landmark[1]);
+        staticMap.terrain[index] = 2;
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    dynamicMap = {
+        version: 1,
+        isNight: false,
+        refreshSeconds: 2,
+        lockMode: false,
+        risk: new Array(width * height).fill(0),
+        hazards: [
+            {
+                id: 1,
+                reporterId: 2,
+                x: 2,
+                y: 3,
+                type: 1,
+                name: "Pothole",
+                severity: 4,
+                risk: 2,
+                confirms: 0,
+                fixedVotes: 0,
+                trusted: false,
+                createdAt: now,
+                expiresAt: now + 86400
+            },
+            {
+                id: 2,
+                reporterId: 3,
+                x: 7,
+                y: 8,
+                type: 2,
+                name: "Open Manhole",
+                severity: 5,
+                risk: 5,
+                confirms: 2,
+                fixedVotes: 0,
+                trusted: true,
+                createdAt: now,
+                expiresAt: now + 86400
+            }
+        ]
+    };
+
+    for(const hazard of dynamicMap.hazards){
+        const index = getCellIndex(hazard.x, hazard.y);
+        dynamicMap.risk[index] = hazard.risk;
+    }
+
+    renderStaticMap();
+    renderDynamicMap();
+    document.getElementById("current-user").textContent = "Preview mode";
+
+    document.getElementById("server-status").textContent = "Test data";
+
+    showMessage(mapMessage, "Frontend preview only — not live community data.");
+}
+
+async function submitReport(event){
+    event.preventDefault();
+    if(requestInProgress){
+        return;
+    }
+    if(!currentUser || !dynamicMap || !selectedCell){
+        showMessage(reportMessage, "Select a location and sign in first.", true);
+        return;
+    }
+    if(dynamicMap.lockMode){
+        showMessage(reportMessage, "Reporting is temporarily locked.", true);
+        return;
+    }
+    const type = Number(hazardType.value);
+    const severity = Number(hazardSeverity.value);
+
+    if(!Number.isInteger(type) || type < 1 || type > 8){
+        showMessage(reportMessage, "Select a valid hazard type.", true);
+        return;
+    }
+    if(!Number.isInteger(severity) || severity < 1){
+        showMessage(reportMessage, "Select a valid severity.", true);
+        return;
+    }
+
+    const x = selectedCell.x;
+    const y = selectedCell.y;
+
+    requestInProgress = true;
+    renderLocationDetails();
+    try{
+        const data = await reportHazard(x, y, type, severity);
+        showMessage(reportMessage, data.message || "Report submitted successfully.");
+        reportForm.reset();
+    }
+
+    catch(error){
+        showMessage(reportMessage, error.message, true);
+    }
+
+    finally{
+        requestInProgress = false;
+        renderLocationDetails();
+    }
+}
+
+async function submitVote(id, action){
+    if(requestInProgress){
+        return;
+    }
+    if(!currentUser || !dynamicMap){
+        showMessage(mapMessage, "Please sign in first.", true);
+        return;
+    }
+    if(dynamicMap.lockMode){
+        showMessage(mapMessage, "Voting is temporarily locked.", true);
+        return;
+    }
+    if(action !== "still" && action !== "fixed"){
+        return;
+    }
+    requestInProgress = true;
+    renderLocationDetails();
+    try{
+        const data = await confirmHazard(id, action);
+        showMessage(mapMessage, data.message || "Vote submitted successfully.");
+    }
+
+    catch(error){
+        showMessage(mapMessage, error.message, true);
+    }
+
+    finally{
+        requestInProgress = false;
+        renderLocationDetails();
+    }
+}
+
+reportForm.addEventListener("submit", submitReport);
+
+async function handleLogout(){
+    if(requestInProgress){
+        return;
+    }
+    requestInProgress = true;
+    stopPolling();
+    try{
+        if(sessionStorage.getItem("aegis_token")){
+            await logout();
+        }
+    }
+    catch(error){
+        console.error(error.message);
+    }
+    finally{
+        sessionStorage.removeItem("aegis_token");
+        currentUser = null;
+
+        sessionStorage.setItem("logout_message", "You have been logged out.");
+        window.location.replace("index.html");
+    }
+}
+
+reportForm.addEventListener("submit", submitReport);
+
+document.getElementById("logout-button")
+    .addEventListener("click", handleLogout);
+
+
+async function initializeMap(){
+    const token = sessionStorage.getItem("aegis_token");
+    if(!token){
+        window.location.replace("index.html");
+        return;
+    }
+    try{
+        currentUser = await getCurrentUser();
+        document.getElementById("current-user").textContent = currentUser.username;
+        await loadStaticMap();
+        await loadDynamicMap();
+        showMessage(document.getElementById("server-status"), "Server connected");
+        startPolling();
+    }
+    catch(error){
+        stopPolling();
+        reportButton.disabled = true;
+        showMessage(mapMessage, error.message, true);
+        showMessage(document.getElementById("server-status"), "Connection problem", true);
+    }
+}
+
+const previewMode = new URLSearchParams(
+    window.location.search
+).get("preview") === "true";
+
+if(previewMode){
+    testMap();
+}
+else{
+    initializeMap();
+}

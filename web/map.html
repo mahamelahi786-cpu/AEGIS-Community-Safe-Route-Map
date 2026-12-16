@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>AEGIS | Community Map</title>
+
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+
+    <header class="site-header">
+
+        <div class="brand">
+            <h1>AEGIS</h1>
+            <p>Community Safe Route Map</p>
+        </div>
+
+        <div class="map-header-actions">
+
+            <span id="day-night-status">Loading...</span>
+
+            <span id="server-status" role="status">
+                Connecting...
+            </span>
+
+            <button id="logout-button" class="secondary-button">
+                Logout
+            </button>
+
+        </div>
+
+    </header>
+
+    <main class="map-page">
+
+        <section class="map-intro">
+
+            <div>
+                <h2>Community Safety Map</h2>
+                <p>Explore locations and report community hazards.</p>
+            </div>
+
+            <span id="current-user">Loading user...</span>
+
+        </section>
+
+        <section class="map-stats" aria-label="Hazard statistics">
+
+            <div class="stat-card">
+                <p>Active Hazards</p>
+                <strong id="active-count">0</strong>
+            </div>
+
+            <div class="stat-card">
+                <p>Trusted Hazards</p>
+                <strong id="trusted-count">0</strong>
+            </div>
+
+            <div class="stat-card">
+                <p>Pending Hazards</p>
+                <strong id="pending-count">0</strong>
+            </div>
+
+        </section>
+
+        <p id="map-message" role="status" aria-live="polite"></p>
+
+        <div class="map-layout">
+
+            <section class="map-panel">
+
+                <div class="panel-heading">
+                    <h3>Gulberg Pilot Map</h3>
+                    <span id="map-dimensions"></span>
+                </div>
+
+                <p class="map-instruction">
+                    Select a road or landmark to view its details.
+                </p>
+
+                <div class="map-scroll">
+
+                    <div id="city-grid"
+                         aria-label="Interactive community map">
+                    </div>
+
+                </div>
+
+                <div class="map-legend">
+
+                    <span>
+                        <i class="legend-box building"></i>
+                        Building
+                    </span>
+
+                    <span>
+                        <i class="legend-box road"></i>
+                        Road
+                    </span>
+
+                    <span>
+                        <i class="legend-box landmark"></i>
+                        Landmark
+                    </span>
+
+                    <span>
+                        <i class="legend-box risk-low"></i>
+                        Low risk
+                    </span>
+
+                    <span>
+                        <i class="legend-box risk-medium"></i>
+                        Medium risk
+                    </span>
+
+                    <span>
+                        <i class="legend-box risk-high"></i>
+                        High risk
+                    </span>
+
+                </div>
+
+                <p id="last-updated">
+                    Waiting for map data...
+                </p>
+
+            </section>
+
+            <aside class="map-sidebar">
+
+                <section class="details-panel">
+
+                    <h3>Selected Location</h3>
+
+                    <div id="location-details">
+                        <p>Select a location on the map.</p>
+                    </div>
+
+                    <h4>Active Hazards</h4>
+
+                    <div id="hazard-list">
+                        <p>No location selected.</p>
+                    </div>
+
+                </section>
+
+                <section class="report-panel">
+
+                    <h3>Report a Hazard</h3>
+
+                    <p id="report-location">
+                        Select a road or landmark first.
+                    </p>
+
+                    <form id="report-form">
+
+                        <label for="hazard-type">
+                            Hazard Type
+                        </label>
+
+                        <select id="hazard-type" required>
+
+                            <option value="">Select hazard type</option>
+                            <option value="1">Pothole</option>
+                            <option value="2">Open Manhole</option>
+                            <option value="3">Snatching Spot</option>
+                            <option value="4">Dark Street</option>
+                            <option value="5">Flooding</option>
+                            <option value="6">Construction</option>
+                            <option value="7">Road Blockage</option>
+                            <option value="8">Accident</option>
+
+                        </select>
+
+                        <label for="hazard-severity">
+                            Severity
+                        </label>
+
+                        <select id="hazard-severity" required>
+
+                            <option value="">Select severity</option>
+
+                        </select>
+
+                        <button type="submit"
+                                id="report-button"
+                                class="primary-button"
+                                disabled>
+
+                            Submit Report
+
+                        </button>
+
+                    </form>
+
+                    <p id="report-message"
+                       role="status"
+                       aria-live="polite">
+                    </p>
+
+                </section>
+
+            </aside>
+
+        </div>
+
+    </main>
+
+    <footer>
+
+        AEGIS uses a simulated Gulberg-inspired neighbourhood.
+        Community reports do not guarantee route safety.
+
+    </footer>
+
+    <script src="js/config.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/map.js"></script>
+
+</body>
+</html>

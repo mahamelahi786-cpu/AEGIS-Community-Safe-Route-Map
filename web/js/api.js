@@ -44,7 +44,7 @@ async function apiRequest(path, method = "GET", body = null){
     }
 
     if(!response.ok){
-        throw new Error(data.message || "Request failed.");
+        throw new Error(data.error || data.message || "Request failed.");
     }
     return data;
 }
@@ -81,4 +81,28 @@ async function getCurrentUser(){
 
 async function checkServer(){
     return await apiRequest("/ping");
+}
+
+async function getStaticMap(){
+    return await apiRequest("/map/static");
+}
+
+async function getDynamicMap(version = -1){
+    return await apiRequest("/map?since=" + version);
+}
+
+async function reportHazard(x, y, type, severity){
+    return await apiRequest("/hazard", "POST", {
+        x: x,
+        y: y,
+        type: type,
+        severity: severity
+    });
+}
+
+async function confirmHazard(id, action){
+    return await apiRequest("/hazard/confirm", "POST", {
+        id: id,
+        action: action
+    });
 }
