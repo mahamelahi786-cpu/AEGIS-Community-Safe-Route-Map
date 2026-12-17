@@ -106,3 +106,7 @@ async function confirmHazard(id, action){
         action: action
     });
 }
+
+async function getLeaderboard(limit = 10){
+    return await apiRequest("/leaderboard?limit=" + limit);
+}

@@ -370,6 +370,7 @@ async function pollMap(){
     try{
         if(!requestInProgress){
             await loadDynamicMap();
+            await loadLeaderboard();
             showMessage(document.getElementById("server-status"), "Server connected");
         }
     }
@@ -586,6 +587,64 @@ document.getElementById("logout-button")
     .addEventListener("click", handleLogout);
 
 
+
+function renderLeaderboard(users){
+    const list = document.getElementById("leaderboard-list");
+    list.textContent = "";
+
+    if(users.length === 0){
+        list.textContent = "No community contributors yet.";
+        return;
+    }
+
+    for(const user of users){
+        const row = document.createElement("div");
+        row.className = "leaderboard-row";
+
+        const rank = document.createElement("span");
+        rank.className = "leaderboard-rank";
+        rank.textContent = user.rank;
+
+        const username = document.createElement("span");
+        username.className = "leaderboard-username";
+        username.textContent = user.username;
+
+        const reputation = document.createElement("span");
+        reputation.className = "leaderboard-reputation";
+        reputation.textContent = user.reputation + " pts";
+        row.appendChild(rank);
+        row.appendChild(username);
+        row.appendChild(reputation);
+        list.appendChild(row);
+    }
+}
+
+async function loadLeaderboard(){
+    const list = document.getElementById("leaderboard-list");
+    try{
+        const data = await getLeaderboard(10);
+        if(data.ok !== true || !Array.isArray(data.leaderboard)){
+            throw new Error("Invalid leaderboard response.");
+        }
+        renderLeaderboard(data.leaderboard);
+    }
+    catch(error){
+        list.textContent = "Leaderboard currently unavailable.";
+        console.error(error);
+    }
+}
+
+function testLeaderboard(){
+    const users = [
+        {rank: 1, userId: 1, username: "Maham", reputation: 25},
+        {rank: 2, userId: 2, username: "Zara", reputation: 20},
+        {rank: 3, userId: 3, username: "Ali", reputation: 15},
+        {rank: 4, userId: 4, username: "Sara", reputation: 12},
+        {rank: 5, userId: 5, username: "Ahmed", reputation: 8}
+    ];
+    renderLeaderboard(users);
+}
+
 async function initializeMap(){
     const token = sessionStorage.getItem("aegis_token");
     if(!token){
@@ -614,6 +673,7 @@ const previewMode = new URLSearchParams(
 
 if(previewMode){
     testMap();
+    testLeaderboard();
 }
 else{
     initializeMap();

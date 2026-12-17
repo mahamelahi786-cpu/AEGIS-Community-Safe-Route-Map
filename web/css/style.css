@@ -609,3 +609,70 @@ select:focus-visible{
     max-width: 90%;
     text-align: center;
 }
+
+.leaderboard-panel{
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+}
+
+.leaderboard-panel h3{
+    color: var(--navy);
+    margin-top: 0;
+    margin-bottom: 8px;
+}
+
+.leaderboard-description,
+.leaderboard-note{
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.leaderboard-row{
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.leaderboard-row:last-child{
+    border-bottom: none;
+}
+
+.leaderboard-rank{
+    background: #edf3f5;
+    color: var(--navy);
+    border-radius: 8px;
+    min-width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+}
+
+.leaderboard-username{
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-weight: bold;
+}
+
+.leaderboard-reputation{
+    color: var(--teal-dark);
+    font-weight: bold;
+    white-space: nowrap;
+}
+
+.leaderboard-note{
+    margin-top: 16px;
+    line-height: 1.5;
+}
+
+@media(max-width: 600px){
+    .leaderboard-panel{
+        padding: 15px;
+    }
+}
