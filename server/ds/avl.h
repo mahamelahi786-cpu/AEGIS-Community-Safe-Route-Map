@@ -96,7 +96,7 @@ private:
             return rep < node->reputation;
         }
 
-        return id < node->userId;
+        return id > node->userId;
     }
 
     // Insert user and balance the tree

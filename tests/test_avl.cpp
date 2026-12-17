@@ -87,7 +87,7 @@ int main(){
     assert(tree.contains(2, 50));
     assert(tree.contains(3, 50));
     assert(tree.isBalanced());
-    assert(tree.topUsers() == vector<uint32_t>({3, 2, 1}));
+    assert(tree.topUsers() == vector<uint32_t>({1, 2, 3}));
     cout << "Test 10: Equal reputation passed\n";
 
     tree.clear();
@@ -143,8 +143,12 @@ int main(){
 
     assert(tree.height() <= 20);
 
-    sort(expected.rbegin(), expected.rend());
-
+    sort(expected.begin(), expected.end(), [](const auto& a, const auto& b){
+        if(a.first != b.first){
+            return a.first > b.first;
+        }
+        return a.second < b.second;
+    });
     vector<uint32_t> actual = tree.topUsers(10000);
 
     assert(actual.size() == expected.size());
