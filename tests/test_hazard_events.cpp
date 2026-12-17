@@ -273,6 +273,23 @@ int main(){
 
     cout << "Restore replay and validation tests passed!" << endl;
 
+    EventRec restoreUndone{
+
+    };
+
+    restoreUndone.seq = undoHazard.lastSeq + 1;
+    restoreUndone.evType = EV_RESTORE;
+    restoreUndone.targetId = undoHazard.id;
+    restoreUndone.actorId = 99;
+    restoreUndone.time = undoHazard.resolvedAt + 100;
+    restoreUndone.valueB = restoreUndone.time + 86400;
+    assert(undoHazard.status == HAZARD_UNDONE);
+    assert(applyHazardEvent(restoreUndone, undoHazard));
+    assert(undoHazard.status == HAZARD_ACTIVE);
+    assert(undoHazard.expiresAt == restoreUndone.valueB);
+    assert(undoHazard.resolvedAt == 0);
+    assert(undoHazard.lastSeq == restoreUndone.seq);
+    cout << "Undone hazard restoration test passed!" << endl;
     EventRec wrongTarget = removal;
 
     wrongTarget.seq = 5;
@@ -298,7 +315,7 @@ int main(){
     assert(!applyHazardEvent(fixed, emptyHazard));
 
     cout << "Empty hazard protection test passed!" << endl;
-    cout << "\nAll 21 hazard event tests passed!" << endl;
+    cout << "\nAll 22 hazard event tests passed!" << endl;
 
     return 0;
 }

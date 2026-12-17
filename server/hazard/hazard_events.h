@@ -125,7 +125,7 @@ inline bool applyRestoreEvent(const EventRec& event, HazardRec& hazard){
     if(event.seq <= hazard.lastSeq){
         return true;
     }
-    if(hazard.status != HAZARD_REMOVED){
+    if(hazard.status != HAZARD_REMOVED && hazard.status != HAZARD_UNDONE){
         return false;
     }
     if(event.valueB <= event.time || event.time < hazard.resolvedAt){
