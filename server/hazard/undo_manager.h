@@ -4,6 +4,17 @@
 #include <string>
 #include "server/ds/stack.h"
 #include "server/hazard/hazard_store.h"
+#include "server/ds/merge_sort.h"
+
+struct UndoCompare{
+    bool operator()(const HazardRec& a, const HazardRec& b) const{
+        if(a.lastSeq == b.lastSeq){
+            return a.id < b.id;
+        }
+
+        return a.lastSeq < b.lastSeq;
+    }
+};
 
 class UndoManager{
 private:
@@ -33,13 +44,11 @@ public:
         userStacks.clear();
     }
 
-    //this function would retrieve data from binary files and construct undo stack
+    //rebuild undo stacks according to latest report or restore order
     bool rebuild(HazardStore& store, std::string& err){
-        UndoManager temp;
+        std::vector<HazardRec> eligibleHazards;
         for(uint32_t i = 0; i < store.count(); i++){
-            HazardRec hazard{
-
-            };
+            HazardRec hazard{};
 
             if(!store.get(i + 1, hazard)){
                 err = "Cannot read hazard record";
@@ -47,13 +56,18 @@ public:
             }
 
             if(canUndoHazard(hazard, hazard.reporterId)){
-                if(!temp.recordReport(hazard)){
-                    err = "Cannot rebuild undo stack";
-                    return false;
-                }
+                eligibleHazards.push_back(hazard);
             }
         }
 
+        MergeSort<HazardRec, UndoCompare>::sort(eligibleHazards);
+        UndoManager temp;
+        for(const HazardRec& hazard : eligibleHazards){
+            if(!temp.recordReport(hazard)){
+                err = "Cannot rebuild undo stack";
+                return false;
+            }
+        }
         userStacks.swap(temp.userStacks);
         err.clear();
         return true;

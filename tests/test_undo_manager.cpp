@@ -207,9 +207,106 @@ int main(){
         cout << "Test 17: Rebuild after reopening binary file passed" << endl;
     }
 
+    {
+        HazardStore store;
+        assert(store.open(path, err));
+
+        UndoManager manager;
+        HazardRec result{};
+
+        HazardRec h2{};
+        HazardRec h4{};
+        HazardRec h5{};
+
+        assert(store.get(2, h2));
+        assert(store.get(4, h4));
+        assert(store.get(5, h5));
+
+        h4.status = HAZARD_ACTIVE;
+        h4.resolvedAt = 0;
+        h4.expiresAt = 10000;
+        h4.lastSeq = 10;
+
+        assert(store.update(h4));
+
+        h2.status = HAZARD_REMOVED;
+        h2.resolvedAt = 2000;
+        h2.lastSeq = 11;
+
+        assert(store.update(h2));
+
+        h2.status = HAZARD_ACTIVE;
+        h2.resolvedAt = 0;
+        h2.expiresAt = 10000;
+        h2.lastSeq = 12;
+
+        assert(store.update(h2));
+
+        assert(manager.rebuild(store, err));
+
+        assert(manager.size(2) == 2);
+        assert(manager.getNextUndo(store, 2, 2000, result, err));
+        assert(result.id == 2);
+
+        cout << "Test 18: Restored older hazard gets priority passed" << endl;
+
+        h5.status = HAZARD_REMOVED;
+        h5.resolvedAt = 2000;
+        h5.lastSeq = 13;
+
+        assert(store.update(h5));
+
+        h5.status = HAZARD_ACTIVE;
+        h5.resolvedAt = 0;
+        h5.expiresAt = 10000;
+        h5.lastSeq = 14;
+
+        assert(store.update(h5));
+
+        assert(manager.rebuild(store, err));
+
+        assert(!manager.getNextUndo(store, 1, 2000, result, err));
+        assert(manager.size(1) == 0);
+        assert(err.empty());
+
+        cout << "Test 19: Restored confirmed hazard remains ineligible passed" << endl;
+
+        for(int i = 0; i < 5; i++){
+            assert(manager.rebuild(store, err));
+            assert(manager.size(2) == 2);
+
+            assert(manager.getNextUndo(store, 2, 2000, result, err));
+            assert(result.id == 2);
+        }
+
+        cout << "Test 20: Repeated rebuild without duplicates passed" << endl;
+    }   
+
+    {
+        HazardStore store;
+        assert(store.open(path, err));
+
+        UndoManager manager;
+        HazardRec result{};
+
+        assert(manager.rebuild(store, err));
+
+        assert(manager.size(2) == 2);
+
+        assert(manager.getNextUndo(store, 2, 2000, result, err));
+        assert(result.id == 2);
+
+        assert(manager.removeProcessed(2, 2));
+
+        assert(manager.getNextUndo(store, 2, 2000, result, err));
+        assert(result.id == 4);
+        assert(manager.getNextUndo(store, 2, 2000, result, err));
+        assert(result.id == 4);
+
+        cout << "Test 21: Restored hazard ordering after restart passed" << endl;
+    }
+
     filesystem::remove_all(directory);
-
-    cout << "\nAll 17 undo manager tests passed!" << endl;
-
+    cout << "\nAll 21 undo manager tests passed!" << endl;
     return 0;
 }
