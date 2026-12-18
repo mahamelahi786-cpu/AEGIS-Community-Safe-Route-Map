@@ -1,6 +1,7 @@
 #include <csignal>
 #include <cstdlib>
 #include <filesystem>
+#include <functional>
 #include <iostream>
 #include <string>
 
@@ -11,7 +12,11 @@
 #include "server/common/timeutil.h"
 #include "server/net/http_server.h"
 #include "server/net/router.h"
+#include "server/storage/banned_names.h"
+#include "server/storage/event_index.h"
 #include "server/storage/event_log.h"
+#include "server/storage/recovery.h"
+#include "server/storage/redo_registry.h"
 
 static HttpServer* g_server = nullptr;
 
@@ -38,22 +43,48 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    // Open every file. A wrong header stops the server (data is never deleted).
+    // 1. Open every file. A wrong header stops the server (data is never deleted).
     std::string err;
     EventLog eventLog;
     UserStore users;
     SessionStore sessions;
     Settings settings;
+    BannedNames banned;
     ConfigFile configFile(dataDir + "/config.bin");
     if (!eventLog.open(dataDir + "/events.log", err) ||
         !users.open(dataDir + "/users.bin", err) ||
         !sessions.open(dataDir + "/sessions.bin", err, nowSeconds()) ||
+        !banned.open(dataDir + "/banned.bin", err) ||
         !configFile.load(settings, err)) {
         std::cerr << "Startup error: " << err << std::endl;
         return 1;
     }
+    if (banned.count() == 0)
+        std::cout << "Note: banned.bin is empty. Run: ./build/gen_banned --out " << dataDir << std::endl;
+
+    // 2. Recovery: drop users without a SIGNUP event, redo events.
+    RedoRegistry redo;
+    // Partner B: register the redo functions for hazard events here, for example
+    // redo.set(EV_REPORT, [&](const EventRec& e) { return redoReport(e); });
+    RecoveryReport rep;
+    if (!recoverStartup(eventLog, users, redo, rep, err)) {
+        std::cerr << "Recovery error: " << err << std::endl;
+        return 1;
+    }
+    std::cout << "Recovery: " << rep.eventsSeen << " events, " << rep.redoApplied << " redone, "
+              << rep.skipped << " without redo function, " << rep.redoFailed << " failed, "
+              << rep.usersRemoved << " incomplete users removed" << std::endl;
+
+    // 3. events.idx: repair, load into the skip list, keep it up to date.
+    EventIndex eventIndex;
+    if (!eventIndex.open(dataDir + "/events.idx", eventLog, err)) {
+        std::cerr << "Startup error: " << err << std::endl;
+        return 1;
+    }
+    eventLog.onAppend = [&eventIndex](const EventRec& e) { eventIndex.onEvent(e); };
 
     Auth auth(users, sessions, eventLog, settings);
+    auth.setBanned(&banned);
     AdminConfig adminConfig(auth, configFile, settings, eventLog);
 
     const char* adminUser = getenv("AEGIS_ADMIN_USER");
@@ -80,11 +111,22 @@ int main(int argc, char** argv) {
     // Partner B adds the hazard, map and route handlers here.
     // Partner B: set adminConfig.onChanged to recompute risks after a settings change.
 
+    // Partner B: set onTick to run hazard expiry and the day/night check.
+    std::function<void(int64_t)> onTick;
+
     signal(SIGPIPE, SIG_IGN);
     signal(SIGINT, onSignal);
     signal(SIGTERM, onSignal);
 
-    HttpServer server(port, origin, [&router](const Request& r) { return router.dispatch(r); });
+    HttpServer server(port, origin, [&](const Request& r) {
+        if (r.method == "TICK") {  // every 10 seconds, from the timer thread
+            int64_t now = nowSeconds();
+            auth.tick(now);
+            if (onTick) onTick(now);
+            return Response();
+        }
+        return router.dispatch(r);
+    });
     g_server = &server;
     std::cout << "AEGIS server on port " << port << ", origin " << origin
               << ", data dir " << dataDir << std::endl;

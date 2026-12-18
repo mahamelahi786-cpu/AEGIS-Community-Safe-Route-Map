@@ -1,15 +1,17 @@
 #pragma once
+#include <cstring>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 #include "server/auth/password.h"
 #include "server/common/hex.h"
 #include "server/common/records.h"
+#include "server/ds/hash_table.h"
 #include "server/storage/fixed_file.h"
 
 // Login tokens stored in sessions.bin (32 raw bytes each).
 // The client sees the token as 64 hex characters.
+// The token -> session lookup uses our own HashTable.
 class SessionStore {
 public:
     // Loads live, not-yet-expired sessions into memory.
@@ -27,7 +29,7 @@ public:
                 e.slot = i;
                 e.userId = s.userId;
                 e.expiresAt = s.expiresAt;
-                live_[toHex(s.token, 32)] = e;
+                live_.put(toHex(s.token, 32), e);
             }
         }
         return true;
@@ -50,41 +52,43 @@ public:
         e.userId = userId;
         e.expiresAt = s.expiresAt;
         tokenHex = toHex(s.token, 32);
-        live_[tokenHex] = e;
+        live_.put(tokenHex, e);
         expiresAt = s.expiresAt;
         return true;
     }
 
     // Returns the user id for a valid token, or 0 (unknown, logged out, expired).
     uint32_t lookup(const std::string& tokenHex, int64_t now) {
-        auto it = live_.find(tokenHex);
-        if (it == live_.end()) return 0;
-        if (it->second.expiresAt <= now) {
+        Entry* e = live_.find(tokenHex);
+        if (!e) return 0;
+        if (e->expiresAt <= now) {
             end(tokenHex);
             return 0;
         }
-        return it->second.userId;
+        return e->userId;
     }
 
     // Logout: marks the session as ended on disk and in memory.
     bool end(const std::string& tokenHex) {
-        auto it = live_.find(tokenHex);
-        if (it == live_.end()) return false;
+        Entry* e = live_.find(tokenHex);
+        if (!e) return false;
+        uint32_t slot = e->slot;
         SessionRec s;
-        if (file_.read(it->second.slot, s)) {
+        if (file_.read(slot, s)) {
             s.status = 0;
-            file_.write(it->second.slot, s);
+            file_.write(slot, s);
         }
-        live_.erase(it);
+        live_.erase(tokenHex);
         return true;
     }
 
     // Ends every expired session (called by the timer tick). Returns how many.
     int purgeExpired(int64_t now) {
         std::vector<std::string> old;
-        for (auto& kv : live_)
-            if (kv.second.expiresAt <= now) old.push_back(kv.first);
-        for (auto& t : old) end(t);
+        live_.forEach([&](const std::string& k, Entry& v) {
+            if (v.expiresAt <= now) old.push_back(k);
+        });
+        for (const std::string& t : old) end(t);
         return (int)old.size();
     }
 
@@ -97,5 +101,5 @@ private:
         int64_t expiresAt = 0;
     };
     FixedFile<SessionRec> file_;
-    std::unordered_map<std::string, Entry> live_;
+    HashTable<std::string, Entry> live_;
 };

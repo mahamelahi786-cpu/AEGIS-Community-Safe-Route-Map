@@ -12,6 +12,7 @@
 #include "server/auth/users.h"
 #include "server/common/event_types.h"
 #include "server/common/json.h"
+#include "server/storage/banned_names.h"
 #include "server/net/http_server.h"
 #include "server/storage/event_log.h"
 
@@ -21,6 +22,8 @@ class Auth {
 public:
     Auth(UserStore& users, SessionStore& sessions, EventLog& log, const Settings& settings)
         : users_(users), sessions_(sessions), log_(log), st_(settings) {}
+
+    void setBanned(BannedNames* b) { banned_ = b; }
 
     // POST /signup {"username","password"}
     Response signup(const Request& req, int64_t now) {
@@ -33,6 +36,8 @@ public:
                 "Username must be 3 to 20 characters: a-z, 0-9, _"));
         if (pass.size() < 8 || pass.size() > 64)
             return reply(400, errorJson("BAD_PASSWORD", "Password must be 8 to 64 characters"));
+        if (banned_ && banned_->isBanned(name))
+            return reply(400, errorJson("BANNED", "This username is not allowed. Try another."));
         if (users_.findByName(name) != 0)
             return reply(409, errorJson("TAKEN", "This username is already taken"));
         uint32_t id = 0;
@@ -248,5 +253,6 @@ private:
     SessionStore& sessions_;
     EventLog& log_;
     const Settings& st_;
+    BannedNames* banned_ = nullptr;
     std::unordered_map<std::string, Attempt> attempts_;
 };

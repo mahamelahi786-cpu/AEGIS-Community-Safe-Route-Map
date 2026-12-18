@@ -1,13 +1,13 @@
 #pragma once
 #include <cstring>
 #include <string>
-#include <unordered_map>
 
 #include "server/common/records.h"
+#include "server/ds/hash_table.h"
 #include "server/storage/fixed_file.h"
 
 // Accounts stored in users.bin. User id = slot + 1, never reused.
-// The name index lives in memory and is rebuilt from the file at start.
+// The name index is our own HashTable, rebuilt from the file at start.
 class UserStore {
 public:
     bool open(const std::string& path, std::string& err) {
@@ -19,7 +19,7 @@ public:
                 err = path + ": cannot read a user record";
                 return false;
             }
-            byName_[nameOf(u)] = u.id;
+            byName_.put(nameOf(u), u.id);
         }
         return true;
     }
@@ -28,8 +28,8 @@ public:
 
     // Returns the user id, or 0 if the name is unknown.
     uint32_t findByName(const std::string& name) const {
-        auto it = byName_.find(name);
-        return it == byName_.end() ? 0 : it->second;
+        const uint32_t* p = byName_.find(name);
+        return p ? *p : 0;
     }
 
     bool get(uint32_t id, UserRec& out) {
@@ -46,7 +46,7 @@ public:
     bool add(UserRec& u) {
         u.id = file_.count() + 1;
         if (!file_.append(u)) return false;
-        byName_[nameOf(u)] = u.id;
+        byName_.put(nameOf(u), u.id);
         return true;
     }
 
@@ -62,7 +62,7 @@ public:
         return std::string(u.username, strnlen(u.username, sizeof u.username));
     }
 
-    // The name field is always zero-filled first, so no garbage is saved.
+    // The name field is zero-filled first, so no garbage is saved.
     static void setName(UserRec& u, const std::string& name) {
         std::memset(u.username, 0, sizeof u.username);
         size_t n = name.size() < sizeof u.username - 1 ? name.size() : sizeof u.username - 1;
@@ -71,5 +71,5 @@ public:
 
 private:
     FixedFile<UserRec> file_;
-    std::unordered_map<std::string, uint32_t> byName_;
+    HashTable<std::string, uint32_t> byName_;
 };

@@ -103,6 +103,19 @@ public:
             }
         });
 
+        // Timer: every 10 seconds a TICK job goes through the same queue.
+        timer_ = std::thread([this] {
+            while (!stop_) {
+                for (int i = 0; i < 100 && !stop_; i++)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                if (stop_) break;
+                std::shared_ptr<Job> tick = std::make_shared<Job>();
+                tick->req.method = "TICK";
+                tick->req.path = "/";
+                queue_.push(tick);
+            }
+        });
+
         while (!stop_) {
             pollfd p;
             p.fd = lfd;
@@ -136,6 +149,7 @@ public:
             }).detach();
         }
 
+        timer_.join();
         queue_.close();
         worker_.join();
         for (int i = 0; i < 30 && active_ > 0; i++)
@@ -334,4 +348,5 @@ private:
     std::atomic<bool> stop_;
     std::atomic<int> active_;
     std::thread worker_;
+    std::thread timer_;
 };

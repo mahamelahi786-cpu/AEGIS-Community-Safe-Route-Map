@@ -1,0 +1,13 @@
+admin
+administrator
+root
+system
+moderator
+mod
+support
+staff
+owner
+aegis
+null
+anonymous
+official
