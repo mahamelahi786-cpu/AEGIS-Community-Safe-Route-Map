@@ -6,6 +6,9 @@
 #include <string>
 
 #include "server/admin/config.h"
+#include "server/admin/snapshots.h"
+#include "server/admin/stats.h"
+#include "server/storage/archive.h"
 #include "server/admin/settings.h"
 #include "server/auth/auth.h"
 #include "server/common/json.h"
@@ -83,9 +86,21 @@ int main(int argc, char** argv) {
     }
     eventLog.onAppend = [&eventIndex](const EventRec& e) { eventIndex.onEvent(e); };
 
+    // 4. archive.bin: every block is checked, a broken tail is cut off.
+    Archive archive;
+    if (!archive.open(dataDir + "/archive.bin", err)) {
+        std::cerr << "Startup error: " << err << std::endl;
+        return 1;
+    }
+
     Auth auth(users, sessions, eventLog, settings);
     auth.setBanned(&banned);
     AdminConfig adminConfig(auth, configFile, settings, eventLog);
+    SnapshotService snapshots(archive, eventLog, settings, auth);
+    AdminStats stats(auth, eventLog, users, sessions, banned, archive, dataDir);
+    stats.queueDepth = []() { return g_server ? g_server->queueDepth() : (size_t)0; };
+    // Partner B: snapshots.collectActive = <returns all active HazardRec>;
+    // Partner B: stats.hazardsTotal / stats.hazardsActive = <counts>; stats.bloom = &countingBloom;
 
     const char* adminUser = getenv("AEGIS_ADMIN_USER");
     const char* adminPass = getenv("AEGIS_ADMIN_PASS");
@@ -108,6 +123,8 @@ int main(int argc, char** argv) {
     router.add("GET", "/me", [&](const Request& r) { return auth.me(r, nowSeconds()); });
     router.add("GET", "/admin/config", [&](const Request& r) { return adminConfig.get(r, nowSeconds()); });
     router.add("PUT", "/admin/config", [&](const Request& r) { return adminConfig.put(r, nowSeconds()); });
+    router.add("POST", "/admin/archive", [&](const Request& r) { return snapshots.post(r, nowSeconds()); });
+    router.add("GET", "/admin/stats", [&](const Request& r) { return stats.get(r, nowSeconds()); });
     // Partner B adds the hazard, map and route handlers here.
     // Partner B: set adminConfig.onChanged to recompute risks after a settings change.
 
@@ -122,6 +139,7 @@ int main(int argc, char** argv) {
         if (r.method == "TICK") {  // every 10 seconds, from the timer thread
             int64_t now = nowSeconds();
             auth.tick(now);
+            snapshots.tick(now);
             if (onTick) onTick(now);
             return Response();
         }
