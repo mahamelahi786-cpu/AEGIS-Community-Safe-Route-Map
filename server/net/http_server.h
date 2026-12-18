@@ -63,6 +63,9 @@ public:
 
     void stop() { stop_ = true; }
 
+    // Number of jobs waiting in the circular queue (shown in /admin/stats).
+    size_t queueDepth() { return queue_.size(); }
+
     int run() {
         int lfd = socket(AF_INET, SOCK_STREAM, 0);
         if (lfd < 0) { perror("socket"); return 1; }
