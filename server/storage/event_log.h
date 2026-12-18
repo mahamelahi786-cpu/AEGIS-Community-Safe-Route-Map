@@ -40,6 +40,7 @@ public:
         e.time = (now < lastTime_) ? lastTime_ : now;
         if (!file_.append(e)) return 0;
         lastTime_ = e.time;
+        if (onAppend) onAppend(e);
         return e.seq;
     }
 
@@ -70,6 +71,9 @@ public:
         }
         return true;
     }
+
+    // Called after every successful append (used by the events.idx index).
+    std::function<void(const EventRec&)> onAppend;
 
 private:
     FixedFile<EventRec> file_;

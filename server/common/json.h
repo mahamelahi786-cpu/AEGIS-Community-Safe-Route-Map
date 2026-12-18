@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <map>
 #include <string>
+#include <vector>
 
 // Every string must pass through this before going into JSON output.
 inline std::string jsonEscape(const std::string& s) {
@@ -122,6 +123,13 @@ public:
     }
 
     bool has(const std::string& k) const { return vals_.count(k) > 0; }
+
+    // All keys of the parsed object.
+    std::vector<std::string> keys() const {
+        std::vector<std::string> out;
+        for (auto& kv : vals_) out.push_back(kv.first);
+        return out;
+    }
 
     bool getString(const std::string& k, std::string& out) const {
         auto it = vals_.find(k);
