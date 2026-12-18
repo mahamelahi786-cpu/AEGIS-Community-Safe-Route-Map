@@ -147,6 +147,86 @@
 
                 </section>
 
+<section class="route-panel">
+
+    <h3>Plan Your Route</h3>
+
+    <p class="route-description">
+        Select a road or landmark on the map, then set your start and destination.
+    </p>
+
+    <div class="route-location">
+        <strong>Starting Location</strong>
+
+        <p id="route-start-label">Not selected</p>
+
+        <button type="button"
+                id="set-start-button"
+                class="secondary-button"
+                disabled>
+            Set Start
+        </button>
+    </div>
+
+    <div class="route-location">
+        <strong>Destination</strong>
+
+        <p id="route-end-label">Not selected</p>
+
+        <button type="button"
+                id="set-end-button"
+                class="secondary-button"
+                disabled>
+            Set Destination
+        </button>
+    </div>
+
+    <div class="route-actions">
+
+        <button type="button"
+                id="compare-routes-button"
+                class="primary-button"
+                disabled>
+            Compare Routes
+        </button>
+
+        <button type="button"
+                id="clear-route-button"
+                class="secondary-button">
+            Clear Route
+        </button>
+
+    </div>
+
+    <p id="route-message"
+       role="status"
+       aria-live="polite"></p>
+
+    <div id="route-results" hidden>
+
+        <div class="route-result shortest-result">
+            <h4>Shortest Route</h4>
+            <p id="shortest-steps"></p>
+            <p id="shortest-risk"></p>
+            <p id="shortest-hazards"></p>
+        </div>
+
+        <div class="route-result safest-result">
+            <h4>Safest Route</h4>
+            <p id="safest-steps"></p>
+            <p id="safest-risk"></p>
+            <p id="safest-hazards"></p>
+        </div>
+
+    </div>
+
+    <p class="route-description">
+        Routes are based on reported hazards.
+        Safety is not guaranteed.
+    </p>
+
+</section>
+
                 <section class="report-panel">
 
                     <h3>Report a Hazard</h3>

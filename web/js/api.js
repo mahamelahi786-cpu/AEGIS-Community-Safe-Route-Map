@@ -110,3 +110,13 @@ async function confirmHazard(id, action){
 async function getLeaderboard(limit = 10){
     return await apiRequest("/leaderboard?limit=" + limit);
 }
+
+async function getRoutes(startX, startY, endX, endY){
+    const params = new URLSearchParams({
+        startX: startX,
+        startY: startY,
+        endX: endX,
+        endY: endY
+    });
+    return await apiRequest("/route?" + params.toString());
+}

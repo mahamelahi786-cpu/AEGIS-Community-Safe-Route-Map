@@ -12,6 +12,20 @@ let refreshSeconds = 2;
 let currentUser = null;
 let requestInProgress = false;
 
+let routeStart = null;
+let routeEnd = null;
+let routeData = null;
+let routeRequestId = 0;
+let routeLoading = false;
+
+const setStartButton = document.getElementById("set-start-button");
+const setEndButton = document.getElementById("set-end-button");
+const compareRoutesButton = document.getElementById("compare-routes-button");
+const clearRouteButton = document.getElementById("clear-route-button");
+
+const routeMessage = document.getElementById("route-message");
+const routeResults = document.getElementById("route-results");
+
 const cityGrid = document.getElementById("city-grid");
 const locationDetails = document.getElementById("location-details");
 const hazardList = document.getElementById("hazard-list");
@@ -24,6 +38,117 @@ const hazardSeverity = document.getElementById("hazard-severity");
 
 const mapMessage = document.getElementById("map-message");
 const reportMessage = document.getElementById("report-message");
+
+function updateRouteControls(){
+    const canSelect = selectedCell !== null && dynamicMap !== null;
+    setStartButton.disabled = !canSelect;
+    setEndButton.disabled = !canSelect;
+
+    compareRoutesButton.disabled = !routeStart || !routeEnd || !dynamicMap || routeLoading;
+    document.getElementById("route-start-label").textContent = routeStart ?
+        `Cell (${routeStart.x}, ${routeStart.y})` : "Not selected";
+
+    document.getElementById("route-end-label").textContent = routeEnd ?
+        `Cell (${routeEnd.x}, ${routeEnd.y})` :
+        "Not selected";
+}
+
+function clearRouteHighlights(){
+    for(const button of cellButtons){
+        button.classList.remove(
+            "route-shortest",
+            "route-safest",
+            "route-start",
+            "route-end"
+        );
+        button.removeAttribute("data-route");
+    }
+}
+
+function invalidateRoute(message = ""){
+    routeRequestId++;
+    routeLoading = false;
+    routeData = null;
+    routeResults.hidden = true;
+    clearRouteHighlights();
+    drawRoutes();
+    showMessage(routeMessage, message);
+    updateRouteControls();
+}
+
+function setRoutePoint(isStart){
+    if(!selectedCell || !dynamicMap){
+        return;
+    }
+    const point = {
+        x: selectedCell.x,
+        y: selectedCell.y
+    };
+    if(isStart){
+        routeStart = point;
+    }
+    else{
+        routeEnd = point;
+    }
+    invalidateRoute();
+}
+
+function clearRoute(){
+    routeStart = null;
+    routeEnd = null;
+    invalidateRoute();
+}
+
+function drawRoutes(){
+    clearRouteHighlights();
+    if(routeData){
+        for(const cell of routeData.shortest.path){
+            const index = getCellIndex(cell.x, cell.y);
+            cellButtons[index].classList.add("route-shortest");
+            cellButtons[index].dataset.route = "B";
+        }
+        for(const cell of routeData.safest.path){
+            const index = getCellIndex(cell.x, cell.y);
+            const button = cellButtons[index];
+
+            button.classList.add("route-safest");
+
+            button.dataset.route = button.classList.contains("route-shortest") ? "B/G" : "G";
+        }
+    }
+
+    if(routeStart){
+        const index = getCellIndex(routeStart.x, routeStart.y);
+        cellButtons[index].classList.add("route-start");
+        cellButtons[index].dataset.route = "S";
+    }
+
+    if(routeEnd){
+
+        const index = getCellIndex(routeEnd.x, routeEnd.y);
+        const button = cellButtons[index];
+        button.classList.add("route-end");
+        button.dataset.route = button.classList.contains("route-start") ? "S/D" : "D";
+    }
+}
+
+function renderRouteResults(data){
+
+    document.getElementById("shortest-steps").textContent = "Steps: " + data.shortest.steps;
+
+    document.getElementById("shortest-risk").textContent = "Maximum risk: " + data.shortest.maxRisk;
+
+    document.getElementById("shortest-hazards").textContent = "Reported hazards: " + data.shortest.hazardIds.length;
+
+    document.getElementById("safest-steps").textContent = "Steps: " + data.safest.steps;
+
+    document.getElementById("safest-risk").textContent = "Maximum risk: " + data.safest.maxRisk;
+
+    document.getElementById("safest-hazards").textContent = "Reported hazards: " + data.safest.hazardIds.length;
+    routeResults.hidden = false;
+
+    showMessage(routeMessage, data.warning || "Routes calculated successfully.", Boolean(data.warning));
+}
 
 function getCellIndex(x, y){
     return y * staticMap.width + x;
@@ -57,6 +182,101 @@ function getTerrainClass(terrain){
     return "";
 }
 
+function isValidRoute(route, start, end){
+
+    if(!route || route.found !== true || Array.isArray(route.path) || !Array.isArray(route.hazardIds) || route.path.length === 0 || route.steps !== route.path.length - 1 || !Number.isInteger(route.maxRisk) || route.maxRisk < 0){
+        return false;
+    }
+
+    for(let i = 0; i < route.path.length; i++){
+        const cell = route.path[i];
+        if(!cell || !Number.isInteger(cell.x) || !Number.isInteger(cell.y) || cell.x < 0 || cell.x >= staticMap.width || cell.y < 0 || cell.y >= staticMap.height){
+            return false;
+        }
+
+        const index = getCellIndex(cell.x, cell.y);
+        if(staticMap.terrain[index] === 0){
+            return false;
+        }
+
+        if(i > 0){
+            const previous = route.path[i - 1];
+            const distance = Math.abs(cell.x - previous.x) + Math.abs(cell.y - previous.y);
+
+            if(distance !== 1){
+                return false;
+            }
+        }
+    }
+
+    const first = route.path[0];
+    const last = route.path[route.path.length - 1];
+
+    return first.x === start.x && first.y === start.y && last.x === end.x && last.y === end.y;
+}
+
+async function compareRoutes(){
+    if(!routeStart || !routeEnd || !dynamicMap || routeLoading){
+        return;
+    }
+
+    if(previewMode){
+        showMessage(routeMessage, "Live route calculation requires the backend.", true);
+        return;
+    }
+
+    invalidateRoute();
+
+    const requestId = ++routeRequestId;
+    const requestedVersion = mapVersion;
+
+    const start = {...routeStart};
+    const end = {...routeEnd};
+
+    routeLoading = true;
+
+    updateRouteControls();
+    showMessage(routeMessage, "Calculating routes...");
+
+    try{
+
+        const data = await getRoutes(
+            start.x, start.y,
+            end.x, end.y
+        );
+
+        if(requestId !== routeRequestId || requestedVersion !== mapVersion){
+            return;
+        }
+
+        if(data.ok !== true){
+            throw new Error(data.error || "Route calculation failed.");
+        }
+
+        if(!isValidRoute(data.shortest, start, end) || !isValidRoute(data.safest, start, end)){
+            throw new Error("Invalid route response.");
+        }
+
+        routeData = data;
+
+        drawRoutes();
+        renderRouteResults(data);
+    }
+    catch(error){
+
+        if(requestId === routeRequestId){
+            showMessage(routeMessage, error.message, true);
+        }
+    }
+    finally{
+
+        if(requestId === routeRequestId){
+            routeLoading = false;
+            updateRouteControls();
+        }
+    }
+}
+
 function getRiskClass(risk){
     if(risk <= 0){
         return "";
@@ -79,19 +299,13 @@ function showMessage(element, message, isError = false){
 function renderStaticMap(){
     cityGrid.replaceChildren();
     cellButtons = [];
-
-    cityGrid.style.gridTemplateColumns =
-        `repeat(${staticMap.width}, minmax(24px, 1fr))`;
+    cityGrid.style.gridTemplateColumns = `repeat(${staticMap.width}, minmax(24px, 1fr))`;
 
     for(let y = 0; y < staticMap.height; y++){
-
         for(let x = 0; x < staticMap.width; x++){
-
             const index = getCellIndex(x, y);
             const terrain = staticMap.terrain[index];
-
             const button = document.createElement("button");
-
             button.type = "button";
             button.className = "map-cell " + getTerrainClass(terrain);
 
@@ -124,8 +338,7 @@ function renderStaticMap(){
         }
     }
 
-    document.getElementById("map-dimensions").textContent =
-        staticMap.width + " × " + staticMap.height;
+    document.getElementById("map-dimensions").textContent = staticMap.width + " × " + staticMap.height;
 }
 
 function selectCell(x, y){
@@ -157,6 +370,7 @@ function selectCell(x, y){
     cellButtons[index].setAttribute("aria-pressed", "true");
 
     renderLocationDetails();
+    updateRouteControls();
 }
 
 function renderDynamicMap(){
@@ -188,6 +402,9 @@ function renderDynamicMap(){
 
     updateStatistics();
     renderLocationDetails();
+
+    drawRoutes();
+    updateRouteControls();
 }
 
 function updateStatistics(){
@@ -351,8 +568,13 @@ async function loadDynamicMap(){
     if(!Array.isArray(data.risk) || data.risk.length !== totalCells || !Array.isArray(data.hazards) || !Number.isSafeInteger(data.version)){
         throw new Error("Invalid dynamic map data.");
     }
+    const versionChanged = mapVersion !== data.version;
     dynamicMap = data;
     mapVersion = data.version;
+
+    if(versionChanged && (routeData || routeLoading)){
+        invalidateRoute("Map updated. Compare routes again.");
+    }
     if(Number.isInteger(data.refreshSeconds) && data.refreshSeconds > 0){
         refreshSeconds = data.refreshSeconds;
     }
@@ -380,6 +602,7 @@ async function pollMap(){
         dynamicMap = null;
         mapVersion = -1;
         renderLocationDetails();
+        invalidateRoute("Connection lost. Route information unavailable.");
     }
     finally{
         pollingTimer = setTimeout(pollMap, refreshSeconds * 1000);
@@ -556,8 +779,6 @@ async function submitVote(id, action){
     }
 }
 
-reportForm.addEventListener("submit", submitReport);
-
 async function handleLogout(){
     if(requestInProgress){
         return;
@@ -667,9 +888,17 @@ async function initializeMap(){
     }
 }
 
-const previewMode = new URLSearchParams(
-    window.location.search
-).get("preview") === "true";
+setStartButton.addEventListener("click", function(){
+    setRoutePoint(true);
+});
+
+setEndButton.addEventListener("click", function(){
+    setRoutePoint(false);
+});
+
+compareRoutesButton.addEventListener("click", compareRoutes);
+clearRouteButton.addEventListener("click", clearRoute);
+const previewMode = new URLSearchParams(window.location.search).get("preview") === "true";
 
 if(previewMode){
     testMap();
