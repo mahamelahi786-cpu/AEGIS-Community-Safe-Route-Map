@@ -1,0 +1,114 @@
+#pragma once
+#include <string>
+#include <vector>
+#include "server/hazard/hazard_integration.h"
+#include "server/hazard/risk.h"
+#include "server/hazard/map_version.h"
+#include "server/hazard/expiry_manager.h"
+#include "server/ds/bloom.h"
+#include "server/places/place_store.h"
+
+class HazardRuntime{
+public:
+    HazardStore store;
+    Grid grid;
+    PlaceStore places;
+    CountingBloom bloom;
+    ExpiryManager expiryManager;
+    MapVersion mapVersion;
+    bool night = false;
+
+    explicit HazardRuntime(int64_t now) : mapVersion(now){
+
+    }
+
+    //open required binary files
+    bool open(const std::string& dataDir, std::string& err){
+        if(!grid.load(dataDir + "/map.bin", err)){
+            return false;
+        }
+
+        if(!places.load(dataDir + "/places.bin", err)){
+            return false;
+        }
+
+        if(!places.validateGrid(grid, err)){
+            return false;
+        }
+
+        if(!store.open(dataDir + "/hazards.bin", err)){
+            return false;
+        }
+
+        err.clear();
+        return true;
+    }
+
+    //rebuild bloom from currently active hazards
+    bool rebuildBloom(std::string& err){
+        std::vector<HazardRec> active;
+        if(!collectActiveHazards(store, active, err)){
+            return false;
+        }
+        bloom.clear();
+
+        for(const HazardRec& hazard : active){
+            bloom.add(hazardKey(hazard.x, hazard.y, hazard.type));
+        }
+        return true;
+    }
+
+    //rebuild runtime data after event recovery
+    bool rebuild(const Settings& settings, int64_t now, std::string& err){
+        ConfigRec config = makeHazardConfig(settings);
+        if(!store.rebuildGrid(grid, err)){
+            return false;
+        }
+
+        if(!rebuildBloom(err)){
+            return false;
+        }
+
+        if(!expiryManager.rebuild(store, err)){
+            return false;
+        }
+
+        if(!recalculateGridRisk(grid, store, config, now, err)){
+            return false;
+        }
+
+        night = isNightTime(now, config);
+
+        err.clear();
+        return true;
+    }
+
+    //recalculate risks after settings or day or night change
+    bool refreshRisk(const Settings& settings, int64_t now, std::string& err){
+        ConfigRec config = makeHazardConfig(settings);
+        if(!recalculateGridRisk(grid, store, config, now, err)){
+            return false;
+        }
+
+        night = isNightTime(now, config);
+        mapVersion.increment();
+        err.clear();
+        return true;
+    }
+
+    //total hazards including historical records
+    uint32_t totalHazards() const{
+        return store.count();
+    }
+
+    //count currently active hazards
+    bool activeHazardCount(uint32_t& count, std::string& err){
+        std::vector<HazardRec> active;
+        if(!collectActiveHazards(store, active, err)){
+            return false;
+        }
+
+        count = static_cast<uint32_t>(active.size());
+        return true;
+    }
+};
