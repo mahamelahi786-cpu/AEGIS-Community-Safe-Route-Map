@@ -10,19 +10,16 @@
 #include "server/storage/banned_names.h"
 #include "server/storage/event_log.h"
 
-// GET /admin/stats (admin only): queue depth, counts, Bloom filter numbers,
-// compression numbers of the newest snapshot and the size of every data file.
+//GET /admin/stats (admin only): queue depth, counts, Bloom filter numbers,
+//compression numbers of the newest snapshot and the size of every data file.
 class AdminStats {
 public:
-    AdminStats(Auth& auth, EventLog& log, UserStore& users, SessionStore& sessions,
-               BannedNames& banned, Archive& archive, const std::string& dataDir)
-        : auth_(auth), log_(log), users_(users), sessions_(sessions), banned_(banned),
-          archive_(archive), dir_(dataDir) {}
+    AdminStats(Auth& auth, EventLog& log, UserStore& users, SessionStore& sessions, BannedNames& banned, Archive& archive, const std::string& dataDir) : auth_(auth), log_(log), users_(users), sessions_(sessions), banned_(banned), archive_(archive), dir_(dataDir) {}
 
-    // Hooks (Partner B and main.cpp fill these in; empty ones report 0).
+    //Hooks (Partner B and main.cpp fill these in; empty ones report 0).
     std::function<size_t()> queueDepth;
-    std::function<uint32_t()> hazardsTotal;   // every hazard ever reported
-    std::function<uint32_t()> hazardsActive;
+    std::function<uint32_t()> hazardsTotal;   //every hazard ever reported
+    std::function<bool(uint32_t&, std::string&)> hazardsActive;
     CountingBloom* bloom = nullptr;
 
     Response get(const Request& req, int64_t now) {
@@ -30,9 +27,15 @@ public:
         Response err;
         if (!auth_.authenticateAdmin(req, now, admin, err)) return err;
 
+        uint32_t activeCount = 0;
+        std::string hazardErr;
+
+        if(hazardsActive && !hazardsActive(activeCount, hazardErr)){
+            return reply(500, errorJson("STORAGE_ERROR", hazardErr));
+        }
         JsonWriter hz;
         hz.num("total", hazardsTotal ? hazardsTotal() : 0);
-        hz.num("active", hazardsActive ? hazardsActive() : 0);
+        hz.num("active", activeCount);
 
         JsonWriter bl;
         bl.num("positives", bloom ? (long long)bloom->positives : 0);

@@ -76,8 +76,12 @@ int main() {
     CHECK(svc.post(withToken(makeReq("POST"), userTok), 2001).status == 403);
     CHECK(svc.post(makeReq("POST"), 2001).status == 401);
 
-    // Admin button.
-    svc.collectActive = [] { return fake(150); };
+    //admin button.
+    svc.collectActive = [](std::vector<HazardRec>& active, std::string& err){
+        active = fake(150);
+        err.clear();
+        return true;
+    };
     Response r = svc.post(adminReq, 2002);
     CHECK(r.status == 200 && has(r, "\"items\":150") && has(r, "\"originalBytes\":7200"));
     CHECK(has(r, "\"savedPercent\"") && has(r, "\"ratioMeaningful\":true"));
@@ -101,11 +105,16 @@ int main() {
     svc.tick(3200);
     CHECK(archive.count() == 2);
 
-    // Stats.
+    //stats.
     AdminStats stats(auth, log, users, sessions, banned, archive, dir);
     stats.queueDepth = [] { return (size_t)3; };
     stats.hazardsTotal = [] { return (uint32_t)150; };
-    stats.hazardsActive = [] { return (uint32_t)140; };
+    stats.hazardsActive = [](uint32_t& count, std::string& err){
+        count = 140;
+        err.clear();
+        return true;
+    };
+
     CountingBloom bloom;
     bloom.noteResult(true);
     bloom.noteResult(false);

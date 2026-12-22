@@ -16,9 +16,7 @@ public:
     SnapshotService(Archive& archive, EventLog& log, const Settings& settings, Auth& auth)
         : archive_(archive), log_(log), st_(settings), auth_(auth) {}
 
-    // Partner B sets this: returns a copy of every ACTIVE hazard record.
-    std::function<std::vector<HazardRec>()> collectActive;
-
+    std::function<bool(std::vector<HazardRec>&, std::string&)> collectActive;
     std::string lastError;
 
     bool take(int64_t now, SnapshotInfo& info, std::string& err) {
@@ -26,8 +24,10 @@ public:
             err = "Hazard data is not connected yet";
             return false;
         }
-        // One worker thread: no event can arrive between these two lines.
-        std::vector<HazardRec> items = collectActive();
+        std::vector<HazardRec> items;
+        if(!collectActive(items, err)){
+            return false;
+        }
         return archive_.write(items, now, log_.lastSeq(), info, err);
     }
 

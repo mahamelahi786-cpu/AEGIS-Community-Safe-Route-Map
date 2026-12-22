@@ -20,6 +20,7 @@
 #include "server/storage/event_log.h"
 #include "server/storage/recovery.h"
 #include "server/storage/redo_registry.h"
+#include "server/hazard/hazard_runtime.h"
 
 static HttpServer* g_server = nullptr;
 
@@ -65,10 +66,18 @@ int main(int argc, char** argv) {
     if (banned.count() == 0)
         std::cout << "Note: banned.bin is empty. Run: ./build/gen_banned --out " << dataDir << std::endl;
 
-    // 2. Recovery: drop users without a SIGNUP event, redo events.
+    //open hazard and map files before recovery
+    HazardRuntime hazardRuntime(nowSeconds());
+    if(!hazardRuntime.open(dataDir, err)){
+        std::cerr << "Hazard startup error: " << err << std::endl;
+        return 1;
+    }
+    //2.recovery: drop users without a SIGNUP event, redo events.
+
     RedoRegistry redo;
-    // Partner B: register the redo functions for hazard events here, for example
-    // redo.set(EV_REPORT, [&](const EventRec& e) { return redoReport(e); });
+    //register hazard events for startup recovery
+
+    registerHazardRedo(redo, hazardRuntime.store);
     RecoveryReport rep;
     if (!recoverStartup(eventLog, users, redo, rep, err)) {
         std::cerr << "Recovery error: " << err << std::endl;
@@ -78,7 +87,20 @@ int main(int argc, char** argv) {
               << rep.skipped << " without redo function, " << rep.redoFailed << " failed, "
               << rep.usersRemoved << " incomplete users removed" << std::endl;
 
-    // 3. events.idx: repair, load into the skip list, keep it up to date.
+
+    //stop startup if any event could not be recovered
+    if(rep.redoFailed != 0 || rep.eventsSeen != eventLog.lastSeq()){
+        std::cerr << "Incomplete event recovery" << std::endl;
+        return 1;
+    }
+
+    //rebuild hazard structures after recovery
+    if(!hazardRuntime.rebuild(settings, nowSeconds(), err)){
+        std::cerr << "Hazard rebuild error: " << err << std::endl;
+        return 1;
+    }
+
+    //3. events.idx: repair, load into the skip list, keep it up to date.
     EventIndex eventIndex;
     if (!eventIndex.open(dataDir + "/events.idx", eventLog, err)) {
         std::cerr << "Startup error: " << err << std::endl;
@@ -99,8 +121,21 @@ int main(int argc, char** argv) {
     SnapshotService snapshots(archive, eventLog, settings, auth);
     AdminStats stats(auth, eventLog, users, sessions, banned, archive, dataDir);
     stats.queueDepth = []() { return g_server ? g_server->queueDepth() : (size_t)0; };
-    // Partner B: snapshots.collectActive = <returns all active HazardRec>;
-    // Partner B: stats.hazardsTotal / stats.hazardsActive = <counts>; stats.bloom = &countingBloom;
+
+    //collect active hazards for snapshots
+    snapshots.collectActive = [&](std::vector<HazardRec>& active, std::string& err){
+        return collectActiveHazards(hazardRuntime.store, active, err);
+    };
+
+    //connect hazard statistics
+    stats.hazardsTotal = [&](){
+        return hazardRuntime.totalHazards();
+    };
+
+    stats.hazardsActive = [&](uint32_t& count, std::string& err){
+        return hazardRuntime.activeHazardCount(count, err);
+    };
+    stats.bloom = &hazardRuntime.bloom;
 
     const char* adminUser = getenv("AEGIS_ADMIN_USER");
     const char* adminPass = getenv("AEGIS_ADMIN_PASS");
