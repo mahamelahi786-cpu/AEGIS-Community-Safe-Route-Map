@@ -7,6 +7,7 @@
 #include "server/hazard/expiry_manager.h"
 #include "server/ds/bloom.h"
 #include "server/places/place_store.h"
+#include "server/hazard/lifecycle_service.h"
 
 class HazardRuntime{
 public:
@@ -89,9 +90,31 @@ public:
         if(!recalculateGridRisk(grid, store, config, now, err)){
             return false;
         }
-
         night = isNightTime(now, config);
         mapVersion.increment();
+        err.clear();
+        return true;
+    }
+
+    //process automatic expiry and day or night changes
+    bool tick(EventLog& log, const Settings& settings, int64_t now, int& expiredCount, std::string& err){
+        ConfigRec config = makeHazardConfig(settings);
+        if(!processExpiredHazards(expiryManager, store, log, grid, config, mapVersion, now, expiredCount, err)){
+            return false;
+        }
+
+        //update bloom after hazard expiry
+        if(expiredCount > 0){
+            if(!rebuildBloom(err)){
+                return false;
+            }
+        }
+        //update all cell risks when day or night changes
+        if(night != isNightTime(now, config)){
+            if(!refreshRisk(settings, now, err)){
+                return false;
+            }
+        }
         err.clear();
         return true;
     }

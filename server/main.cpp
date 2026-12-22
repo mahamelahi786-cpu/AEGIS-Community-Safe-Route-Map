@@ -161,27 +161,60 @@ int main(int argc, char** argv) {
     router.add("POST", "/admin/archive", [&](const Request& r) { return snapshots.post(r, nowSeconds()); });
     router.add("GET", "/admin/stats", [&](const Request& r) { return stats.get(r, nowSeconds()); });
     // Partner B adds the hazard, map and route handlers here.
-    // Partner B: set adminConfig.onChanged to recompute risks after a settings change.
 
-    // Partner B: set onTick to run hazard expiry and the day/night check.
-    std::function<void(int64_t)> onTick;
+    bool runtimeFailed = false;
+    //update risks when admin changes settings
+    adminConfig.onChanged = [&](){
+        std::string riskErr;
+        if(!hazardRuntime.refreshRisk(settings, nowSeconds(), riskErr)){
+            runtimeFailed = true;
+            std::cerr << "Risk refresh failed: " << riskErr << std::endl;
+        }
+    };
+
+    //process automatic expiry and day or night changes
+    std::function<void(int64_t)> onTick = [&](int64_t now){
+        int expiredCount = 0;
+        std::string tickErr;
+        if(!hazardRuntime.tick(eventLog, settings, now, expiredCount, tickErr)){
+            runtimeFailed = true;
+            std::cerr << "Hazard tick failed: " << tickErr << std::endl;
+        }
+    };
 
     signal(SIGPIPE, SIG_IGN);
     signal(SIGINT, onSignal);
     signal(SIGTERM, onSignal);
 
-    HttpServer server(port, origin, [&](const Request& r) {
-        if (r.method == "TICK") {  // every 10 seconds, from the timer thread
+        HttpServer server(port, origin, [&](const Request& r){
+        if(runtimeFailed){
+            Response response;
+            response.status = 503;
+            response.body = errorJson("RECOVERY_REQUIRED", "Server requires restart and recovery");
+            return response;
+        }
+        if(r.method == "TICK"){
             int64_t now = nowSeconds();
             auth.tick(now);
-            snapshots.tick(now);
-            if (onTick) onTick(now);
+            if(onTick) onTick(now);
+            if(!runtimeFailed){
+                snapshots.tick(now);
+            }
+
             return Response();
         }
-        return router.dispatch(r);
+
+        Response response = router.dispatch(r);
+
+        if(runtimeFailed){
+            response.status = 500;
+            response.body = errorJson("RECOVERY_REQUIRED", "Runtime update failed; restart required");
+        }
+
+        return response;
     });
+
     g_server = &server;
-    std::cout << "AEGIS server on port " << port << ", origin " << origin
-              << ", data dir " << dataDir << std::endl;
+    std::cout << "AEGIS server on port " << port << ", origin " << origin << ", data dir " << dataDir << std::endl;
     return server.run();
 }
