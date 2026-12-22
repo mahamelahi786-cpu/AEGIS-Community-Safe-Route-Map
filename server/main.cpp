@@ -21,6 +21,9 @@
 #include "server/storage/recovery.h"
 #include "server/storage/redo_registry.h"
 #include "server/hazard/hazard_runtime.h"
+#include "server/hazard/hazard_routes.h"
+#include "server/hazard/user_event_recovery.h"
+#include "server/leaderboard/leaderboard.h"
 
 static HttpServer* g_server = nullptr;
 
@@ -75,9 +78,25 @@ int main(int argc, char** argv) {
     //2.recovery: drop users without a SIGNUP event, redo events.
 
     RedoRegistry redo;
-    //register hazard events for startup recovery
 
+    //register hazard events for startup recovery
     registerHazardRedo(redo, hazardRuntime.store);
+    //recover both hazard record and report quota
+    redo.set(EV_REPORT, [&](const EventRec& event){
+        if(!redoHazardEvent(hazardRuntime.store, event)){
+            return false;
+        }
+        return redoReportQuota(users, event);
+    });
+
+    //recover confirmation and reporter reputation
+    redo.set(EV_CONFIRM, [&](const EventRec& event){
+        if(!redoHazardEvent(hazardRuntime.store, event)){
+            return false;
+        }
+        return redoConfirmReputation(users, hazardRuntime.store, event);
+    });
+
     RecoveryReport rep;
     if (!recoverStartup(eventLog, users, redo, rep, err)) {
         std::cerr << "Recovery error: " << err << std::endl;
@@ -146,6 +165,13 @@ int main(int argc, char** argv) {
         std::cout << "Note: AEGIS_ADMIN_USER / AEGIS_ADMIN_PASS not set, no admin account" << std::endl;
     }
 
+    //rebuild leaderboard from saved users
+    Leaderboard leaderboard;
+    if(!leaderboard.rebuild(users, err)){
+        std::cerr << "Leaderboard rebuild error: "<< err << std::endl;
+        return 1;
+    }
+
     Router router;
     router.add("GET", "/ping", [](const Request&) {
         Response r;
@@ -160,9 +186,41 @@ int main(int argc, char** argv) {
     router.add("PUT", "/admin/config", [&](const Request& r) { return adminConfig.put(r, nowSeconds()); });
     router.add("POST", "/admin/archive", [&](const Request& r) { return snapshots.post(r, nowSeconds()); });
     router.add("GET", "/admin/stats", [&](const Request& r) { return stats.get(r, nowSeconds()); });
-    // Partner B adds the hazard, map and route handlers here.
+
+    //return updated user rankings
+    router.add("GET", "/leaderboard", [&](const Request& r){
+        UserRec user{};
+        Response response;
+
+        if(!auth.authenticate(r, nowSeconds(), user, response)){
+            return response;
+        }
+
+        std::string leaderboardErr;
+
+        if(!leaderboard.syncUsers(users, leaderboardErr)){
+            return hazardReply(500, errorJson("LEADERBOARD_ERROR", leaderboardErr));
+        }
+        response.body = leaderboard.buildResponse(users, 10);
+        if(response.body.find("\"ok\":true") == std::string::npos){
+            response.status = 500;
+        }
+        return response;
+    });
 
     bool runtimeFailed = false;
+
+    //connect hazard report endpoint
+    router.add("POST", "/hazard", [&](const Request& r)
+    {
+        return handleHazardReport(r, auth, users, hazardRuntime, eventLog, settings, nowSeconds(), runtimeFailed);
+    });
+
+    //connect hazard report endpoint
+    router.add("POST", "/hazard/confirm", [&](const Request& r){
+        return handleHazardVote(r, auth, users, hazardRuntime, eventLog, settings, nowSeconds(), runtimeFailed);
+    });
+
     //update risks when admin changes settings
     adminConfig.onChanged = [&](){
         std::string riskErr;

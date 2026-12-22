@@ -46,9 +46,14 @@ inline bool applyConfirmEvent(const EventRec& event, HazardRec& hazard){
 
     hazard.confirms = static_cast<uint16_t>(event.valueA);
     hazard.expiresAt = event.valueB;
+
+    //remember if trust bonus has already been awarded
+    if((event.reserved1[0] & 3) == 3){
+        hazard.flags |= 1;
+    }
     hazard.lastSeq = event.seq;
-    return true;
-}
+        return true;
+    }
 
 inline bool applyFixedVoteEvent(const EventRec& event, HazardRec& hazard){
     if(event.evType != EV_FIXED_VOTE || event.seq == 0 || hazard.id == 0 || event.targetId != hazard.id){

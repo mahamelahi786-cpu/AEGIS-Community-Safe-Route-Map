@@ -16,6 +16,8 @@ public:
     PlaceStore places;
     CountingBloom bloom;
     ExpiryManager expiryManager;
+    UndoManager undoManager;
+    RecycleManager recycleManager;
     MapVersion mapVersion;
     bool night = false;
 
@@ -62,6 +64,7 @@ public:
     //rebuild runtime data after event recovery
     bool rebuild(const Settings& settings, int64_t now, std::string& err){
         ConfigRec config = makeHazardConfig(settings);
+
         if(!store.rebuildGrid(grid, err)){
             return false;
         }
@@ -71,6 +74,14 @@ public:
         }
 
         if(!expiryManager.rebuild(store, err)){
+            return false;
+        }
+
+        if(!undoManager.rebuild(store, err)){
+            return false;
+        }
+
+        if(!recycleManager.rebuild(store, err)){
             return false;
         }
 

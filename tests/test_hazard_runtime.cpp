@@ -30,9 +30,9 @@ int main(){
         assert(runtime.rebuild(settings, now, err));
         assert(runtime.totalHazards() == 0);
         assert(runtime.expiryManager.empty());
-
+        assert(runtime.undoManager.size(1) == 0);
+        assert(runtime.recycleManager.empty());
         std::cout << "PASS 2: Empty runtime rebuild\n";
-
         uint32_t count = 0;
 
         assert(runtime.activeHazardCount(count, err));
@@ -59,10 +59,11 @@ int main(){
         std::cout << "PASS 4: Grid rebuilt from hazard storage\n";
         assert(runtime.bloom.maybe(hazardKey(2, 3, POTHOLE)));
 
-        std::cout << "PASS 5: Bloom rebuilt from active hazards\n";
-
         assert(runtime.expiryManager.size() == 1);
-
+        std::cout << "PASS 5: Bloom rebuilt from active hazards\n";
+        assert(runtime.expiryManager.size() == 1);
+        assert(runtime.undoManager.size(1) == 1);
+        assert(runtime.recycleManager.empty());
         std::cout << "PASS 6: Expiry heap rebuilt\n";
 
         assert(runtime.totalHazards() == 1);
@@ -109,6 +110,8 @@ int main(){
         assert(!runtime.bloom.maybe(hazardKey(2, 3, POTHOLE)));
 
         assert(runtime.expiryManager.empty());
+        assert(runtime.undoManager.size(1) == 0);
+        assert(runtime.recycleManager.empty());
         std::cout << "PASS 12: Bloom and heap rebuilt correctly\n";
     }
 
@@ -190,7 +193,8 @@ int main(){
         assert(runtime.store.get(1, hazard));
         assert(hazard.status == HAZARD_EXPIRED);
         assert(runtime.expiryManager.size() == 1);
-
+        assert(runtime.undoManager.size(1) == 2);
+        assert(runtime.recycleManager.empty());
         std::cout << "PASS 15: Automatic expiry at exact time\n";
 
         EventRec expiryEvent{};

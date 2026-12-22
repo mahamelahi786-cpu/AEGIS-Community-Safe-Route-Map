@@ -321,6 +321,7 @@ inline bool saveVoteEvent(EventRec& event, EventLog& log, HazardStore& store, Gr
         }
         // preserve reputation payload supplied by user service
         prepared.valueC = event.valueC;
+        prepared.reserved1[0] = event.reserved1[0];
     }
     else{
         if(!prepareFixedVoteEvent(store, log, config, event.targetId, event.actorId, event.time, prepared, err)){

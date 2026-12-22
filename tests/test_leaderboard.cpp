@@ -70,6 +70,15 @@ int main(){
 
         assert(!leaderboard.addUser(u5));
         cout << "Test 8: Duplicate entry rejection passed\n";
+        UserRec duplicate = u5;
+        duplicate.reputation = 99;
+        assert(!leaderboard.addUser(duplicate));
+        assert(leaderboard.topUsers().size() == 5);
+        assert(leaderboard.topUsers(1)[0] == 5);
+        UserRec invalidUser = makeUser(0, "invalid", 100);
+        assert(!leaderboard.addUser(invalidUser));
+
+        cout << "Test 8B: Duplicate ID and invalid ID rejected\n";
 
         u1.reputation = 40;
         assert(users.write(0, u1));
@@ -136,7 +145,7 @@ int main(){
 
     filesystem::remove_all(tempDir);
 
-    cout << "\nAll 18 leaderboard tests passed!\n";
+    cout << "\nAll 19 leaderboard tests passed!\n";
 
     return 0;
 }
