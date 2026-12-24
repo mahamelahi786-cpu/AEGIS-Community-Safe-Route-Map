@@ -27,6 +27,7 @@
 #include "server/leaderboard/leaderboard.h"
 #include "server/hazard/lifecycle_routes.h"
 #include "server/places/place_routes.h"
+#include "server/hazard/insight_routes.h"
 
 static HttpServer* g_server = nullptr;
 
@@ -271,6 +272,27 @@ int main(int argc, char** argv) {
     router.add("GET", "/areas", [&](const Request& r){
         return handleAreasRequest(r, auth, hazardRuntime, eventLog, settings, nowSeconds(), runtimeFailed);
     });
+
+    //return nearby hazards using BFS
+    router.add("GET", "/nearby", [&](const Request& r){
+        return handleNearbyRequest(r, auth, hazardRuntime, eventLog, settings, nowSeconds(), runtimeFailed);
+    });
+
+    //return highest risk zones using max heap
+    router.add("GET", "/hotzones", [&](const Request& r){
+        return handleHotZonesRequest(r, auth, hazardRuntime, eventLog, settings, nowSeconds(), runtimeFailed);
+    });
+
+    //return dangerous streets using merge sort
+    router.add("GET", "/danger", [&](const Request& r){
+        return handleDangerRequest(r, auth, hazardRuntime, eventLog, settings, nowSeconds(), runtimeFailed);
+    });
+
+    //return sorted active hazards
+    router.add("GET", "/hazards", [&](const Request& r){
+        return handleHazardsRequest(r, auth, hazardRuntime, eventLog, settings, nowSeconds(), runtimeFailed);
+    });
+
 
     //update risks when admin changes settings
     adminConfig.onChanged = [&](){

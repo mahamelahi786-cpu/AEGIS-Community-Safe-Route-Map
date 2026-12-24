@@ -173,6 +173,31 @@
 
                 </section>
 
+                <section class="insight-panel">
+
+    <h3>Nearby Hazards</h3>
+
+    <p class="insight-description">
+        Find reported hazards within walking distance of your selected location.
+    </p>
+
+    <label for="nearby-steps">Walking distance</label>
+
+    <select id="nearby-steps">
+        <option value="1">1 step</option>
+        <option value="3" selected>3 steps</option>
+        <option value="5">5 steps</option>
+        <option value="10">10 steps</option>
+    </select>
+
+    <p id="nearby-status" role="status" aria-live="polite">
+        Select a road or landmark.
+    </p>
+
+    <div id="nearby-list"></div>
+
+</section>
+
 <section class="route-panel">
 
     <h3>Plan Your Route</h3>
@@ -404,6 +429,63 @@
     </p>
 
     <div id="area-list"></div>
+
+</section>
+
+<section class="insight-panel">
+
+    <h3>Hot Zones</h3>
+
+    <p class="insight-description">
+        Top five zones ranked by total reported risk.
+    </p>
+
+    <p id="hotzones-status" role="status" aria-live="polite">
+        Loading hot zones...
+    </p>
+
+    <div id="hotzones-list"></div>
+
+</section>
+
+
+<section class="insight-panel">
+
+    <h3>Danger Rankings</h3>
+
+    <p class="insight-description">
+        Streets ranked from highest to lowest reported risk.
+    </p>
+
+    <p id="danger-status" role="status" aria-live="polite">
+        Loading street rankings...
+    </p>
+
+    <div id="danger-list"></div>
+
+</section>
+
+
+<section class="insight-panel">
+
+    <h3>All Active Hazards</h3>
+
+    <p class="insight-description">
+        Explore active hazard reports across the city.
+    </p>
+
+    <label for="hazard-sort">Sort by</label>
+
+    <select id="hazard-sort">
+        <option value="severity">Highest Severity</option>
+        <option value="newest">Newest First</option>
+    </select>
+
+    <p id="sorted-hazards-status" role="status" aria-live="polite">
+        Loading hazards...
+    </p>
+
+    <div id="sorted-hazards-list"></div>
 
 </section>
 

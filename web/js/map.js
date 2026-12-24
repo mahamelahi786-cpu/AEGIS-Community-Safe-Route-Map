@@ -38,6 +38,25 @@ let areaView = "outline";
 let areaRequestId = 0;
 let loadedAreaVersion = -1;
 
+let insightRequestId = 0;
+let nearbyRequestId = 0;
+let loadedInsightVersion = -1;
+let loadedNearbyKey = "";
+
+const nearbySteps = document.getElementById("nearby-steps");
+const nearbyStatus = document.getElementById("nearby-status");
+const nearbyList = document.getElementById("nearby-list");
+
+const hotZonesStatus = document.getElementById("hotzones-status");
+const hotZonesList = document.getElementById("hotzones-list");
+
+const dangerStatus = document.getElementById("danger-status");
+const dangerList = document.getElementById("danger-list");
+
+const hazardSort = document.getElementById("hazard-sort");
+const sortedHazardsStatus = document.getElementById("sorted-hazards-status");
+const sortedHazardsList = document.getElementById("sorted-hazards-list");
+
 const areaList = document.getElementById("area-list");
 const areaStatus = document.getElementById("area-status");
 
@@ -64,7 +83,7 @@ const hazardSeverity = document.getElementById("hazard-severity");
 
 const mapMessage = document.getElementById("map-message");
 const reportMessage = document.getElementById("report-message");
-
+let reportMessageTimer = null;
 const undoButton = document.getElementById("undo-button");
 const undoDetails = document.getElementById("undo-details");
 const undoMessage = document.getElementById("undo-message");
@@ -507,6 +526,13 @@ function showMessage(element, message, isError = false){
     element.className = isError ? "error" : "success";
 }
 
+//clear previous report message
+function clearReportMessage(){
+    clearTimeout(reportMessageTimer);
+    reportMessageTimer = null;
+    showMessage(reportMessage, "");
+}
+
 function renderStaticMap(){
     cityGrid.replaceChildren();
     cellButtons = [];
@@ -580,8 +606,10 @@ function selectCell(x, y){
     cellButtons[index].classList.add("selected");
     cellButtons[index].setAttribute("aria-pressed", "true");
 
+    clearReportMessage();
     renderLocationDetails();
     updateRouteControls();
+    loadNearbyHazards();
 }
 
 function renderClusters(){
@@ -972,6 +1000,245 @@ function clearAreas(){
     areaStatus.textContent = "Area data unavailable.";
 }
 
+//display hazard information
+function createInsightHazardCard(hazard, distance = null){
+    const card = document.createElement("div");
+    card.className = "insight-hazard-card";
+
+    const heading = document.createElement("div");
+    heading.className = "insight-hazard-heading";
+
+    const name = document.createElement("strong");
+    name.textContent = hazard.name;
+
+    const severity = document.createElement("span");
+    severity.className = "insight-risk";
+    severity.textContent = "Severity " + hazard.severity;
+
+    heading.append(name, severity);
+
+    const location = document.createElement("p");
+    location.textContent = `Location (${hazard.x}, ${hazard.y})`;
+
+    const details = document.createElement("p");
+    details.textContent = "Risk " + hazard.risk + " | ";
+
+    if(hazard.trusted){
+        details.textContent += "Trusted";
+    }
+    else{
+        details.textContent += "Pending";
+    }
+
+    card.append(heading, location, details);
+
+    if(distance !== null){
+        const distanceText = document.createElement("p");
+
+        if(distance === 0){
+            distanceText.textContent = "At selected location";
+        }
+        else if(distance === 1){
+            distanceText.textContent = "1 walking step away";
+        }
+        else{
+            distanceText.textContent = distance + " walking steps away";
+        }
+
+        card.appendChild(distanceText);
+    }
+
+    return card;
+}
+
+//display rankings received from backend
+function renderRiskRankings(items, container){
+    container.replaceChildren();
+
+    let rank = 1;
+
+    for(const item of items){
+        const row = document.createElement("div");
+        row.className = "insight-ranking-row";
+
+        const position = document.createElement("span");
+        position.className = "insight-rank";
+        position.textContent = rank;
+
+        const name = document.createElement("strong");
+        name.className = "insight-ranking-name";
+        name.textContent = item.name;
+
+        const risk = document.createElement("span");
+        risk.className = "insight-risk";
+        risk.textContent = "Risk " + item.totalRisk;
+
+        if(item.totalRisk > 0){
+            risk.classList.add("insight-risk-active");
+        }
+
+        row.append(position, name, risk);
+        container.appendChild(row);
+
+        rank++;
+    }
+}
+
+//load nearby hazards for selected location
+async function loadNearbyHazards(force = false){
+    if(!dynamicMap || !selectedCell){
+        clearNearbyHazards();
+        return;
+    }
+
+    const x = selectedCell.x;
+    const y = selectedCell.y;
+    const steps = Number(nearbySteps.value);
+    const version = mapVersion;
+
+    const key = `${version}:${x}:${y}:${steps}`;
+
+    if(!force && loadedNearbyKey === key){
+        return;
+    }
+
+    const requestId = ++nearbyRequestId;
+
+    nearbyList.replaceChildren();
+    nearbyStatus.textContent = "Finding nearby hazards...";
+
+    try{
+        const data = await getNearbyHazards(x, y, steps);
+
+        if(requestId !== nearbyRequestId || !dynamicMap || version !== mapVersion){
+            return;
+        }
+
+        if(data.ok !== true || !Array.isArray(data.hazards) || data.x !== x || data.y !== y || data.steps !== steps){
+            throw new Error("Invalid nearby hazard data.");
+        }
+
+        nearbyList.replaceChildren();
+
+        for(const item of data.hazards){
+            nearbyList.appendChild(createInsightHazardCard(item.hazard, item.distance));
+        }
+
+        loadedNearbyKey = key;
+
+        if(data.hazards.length === 0){
+            nearbyStatus.textContent = "No reported hazards within this distance.";
+        }
+        else{
+            nearbyStatus.textContent = data.hazards.length + " nearby hazard(s)";
+        }
+    }
+    catch(error){
+        if(requestId !== nearbyRequestId){
+            return;
+        }
+
+        loadedNearbyKey = "";
+        nearbyList.replaceChildren();
+        nearbyStatus.textContent = error.message;
+    }
+}
+
+//load city risk rankings and sorted hazards
+async function loadInsights(force = false){
+    if(!dynamicMap){
+        clearInsights();
+        return;
+    }
+
+    if(!force && loadedInsightVersion === mapVersion){
+        return;
+    }
+
+    const requestId = ++insightRequestId;
+    const version = mapVersion;
+    const order = hazardSort.value;
+
+    try{
+        const results = await Promise.all([
+            getHotZones(),
+            getDangerRankings(),
+            getSortedHazards(order)
+        ]);
+
+        if(requestId !== insightRequestId || !dynamicMap || version !== mapVersion || order !== hazardSort.value){
+            return;
+        }
+
+        const hotZones = results[0];
+        const danger = results[1];
+        const hazards = results[2];
+
+        if(hotZones.ok !== true || danger.ok !== true || hazards.ok !== true || !Array.isArray(hotZones.zones) || !Array.isArray(danger.streets) || !Array.isArray(hazards.hazards) || hazards.sort !== order){
+            throw new Error("Invalid safety insight data.");
+        }
+
+        renderRiskRankings(hotZones.zones, hotZonesList);
+        renderRiskRankings(danger.streets, dangerList);
+
+        sortedHazardsList.replaceChildren();
+
+        for(const hazard of hazards.hazards){
+            sortedHazardsList.appendChild(createInsightHazardCard(hazard));
+        }
+
+        hotZonesStatus.textContent = hotZones.zones.length + " ranked zones";
+        dangerStatus.textContent = danger.streets.length + " ranked streets";
+
+        if(hazards.hazards.length === 0){
+            sortedHazardsStatus.textContent = "No active hazard reports.";
+        }
+        else{
+            sortedHazardsStatus.textContent = hazards.hazards.length + " active hazard(s)";
+        }
+
+        loadedInsightVersion = version;
+    }
+    catch(error){
+        if(requestId !== insightRequestId){
+            return;
+        }
+
+        clearInsights();
+        hotZonesStatus.textContent = error.message;
+        dangerStatus.textContent = error.message;
+        sortedHazardsStatus.textContent = error.message;
+    }
+}
+
+//clear nearby results
+function clearNearbyHazards(){
+    nearbyRequestId++;
+    loadedNearbyKey = "";
+
+    nearbyList.replaceChildren();
+
+    if(!dynamicMap){
+        nearbyStatus.textContent = "Nearby hazard data unavailable.";
+    }
+    else{
+        nearbyStatus.textContent = "Select a road or landmark.";
+    }
+}
+
+//clear unavailable city insights
+function clearInsights(){
+    insightRequestId++;
+    loadedInsightVersion = -1;
+
+    hotZonesList.replaceChildren();
+    dangerList.replaceChildren();
+    sortedHazardsList.replaceChildren();
+
+    hotZonesStatus.textContent = "Hot zone data unavailable.";
+    dangerStatus.textContent = "Street ranking data unavailable.";
+    sortedHazardsStatus.textContent = "Hazard data unavailable.";
+}
 
 async function loadStaticMap(){
     const data = await getStaticMap();
@@ -993,6 +1260,10 @@ async function loadDynamicMap(){
     if(data.unchanged === true){
         document.getElementById("last-updated").textContent = "Last checked: " + new Date().toLocaleTimeString();
         await loadAreas();
+        await Promise.all([
+            loadInsights(),
+            loadNearbyHazards()
+        ]);
         return;
     }
     const totalCells = staticMap.width * staticMap.height;
@@ -1012,6 +1283,10 @@ async function loadDynamicMap(){
 
     renderDynamicMap();
     await loadAreas();
+    await Promise.all([
+        loadInsights(),
+        loadNearbyHazards()
+    ]);
     if(dynamicMap.lockMode){
         showMessage(mapMessage, "Reporting and voting are temporarily locked.", true);
     }
@@ -1047,6 +1322,8 @@ async function pollMap(){
         mapVersion = -1;
         renderClusters();
         clearAreas();
+        clearInsights();
+        clearNearbyHazards();
         clearPlaceSuggestions(true);
         clearPlaceSuggestions(false);
         updateRouteControls();
@@ -1182,6 +1459,7 @@ function testMap(){
 
 async function submitReport(event){
     event.preventDefault();
+    clearReportMessage();
     if(requestInProgress){
         return;
     }
@@ -1213,7 +1491,9 @@ async function submitReport(event){
     updateUndoControls();
     try{
         const data = await reportHazard(x, y, type, severity);
+        clearReportMessage();
         showMessage(reportMessage, data.message || "Report submitted successfully.");
+        reportMessageTimer = setTimeout(clearReportMessage, 5000);
         reportForm.reset();
     }
 
@@ -1232,6 +1512,8 @@ async function submitReport(event){
             mapVersion = -1;
             renderClusters();
             clearAreas();
+            clearInsights();
+            clearNearbyHazards();
             clearPlaceSuggestions(true);
             clearPlaceSuggestions(false);
             updateRouteControls();
@@ -1285,6 +1567,8 @@ async function submitVote(id, action){
         mapVersion = -1;
         renderClusters();
         clearAreas();
+        clearInsights();
+        clearNearbyHazards();
         clearPlaceSuggestions(true);
         clearPlaceSuggestions(false);
         updateRouteControls();
@@ -1319,15 +1603,13 @@ async function submitUndo(){
     }
 
     requestInProgress = true;
-
     renderLocationDetails();
     updateUndoControls();
 
     try{
         const data = await undoHazard(target.id);
-
         currentUser.undoTarget = null;
-
+        clearReportMessage();
         showMessage(undoMessage, data.message || "Report undone successfully.");
     }
     catch(error){
@@ -1344,6 +1626,8 @@ async function submitUndo(){
             mapVersion = -1;
             renderClusters();
             clearAreas();
+            clearInsights();
+            clearNearbyHazards();
             clearPlaceSuggestions(true);
             clearPlaceSuggestions(false);
             updateRouteControls();
@@ -1470,6 +1754,8 @@ async function initializeMap(){
 
         renderClusters();
         clearAreas();
+        clearInsights();
+        clearNearbyHazards();
         clearPlaceSuggestions(true);
         clearPlaceSuggestions(false);
         updateRouteControls();
@@ -1507,6 +1793,20 @@ areaOutlineButton.addEventListener("click", function(){
 areaLevelsButton.addEventListener("click", function(){
     changeAreaView("levels");
 });
+
+nearbySteps.addEventListener("change", function(){
+    loadNearbyHazards(true);
+});
+
+hazardSort.addEventListener("change", function(){
+    sortedHazardsList.replaceChildren();
+    sortedHazardsStatus.textContent = "Loading hazards...";
+
+    loadInsights(true);
+});
+
+ hazardType.addEventListener("change", clearReportMessage);
+    hazardSeverity.addEventListener("change", clearReportMessage);
 
 const previewMode = new URLSearchParams(window.location.search).get("preview") === "true";
 

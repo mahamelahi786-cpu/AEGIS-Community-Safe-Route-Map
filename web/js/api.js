@@ -144,3 +144,37 @@ async function getAreas(view = "outline"){
 
     return await apiRequest("/areas?" + params.toString());
 }
+
+//get nearby hazards using BFS
+async function getNearbyHazards(x, y, steps = 3){
+    const params = new URLSearchParams({
+        x: x,
+        y: y,
+        steps: steps
+    });
+
+    return await apiRequest("/nearby?" + params.toString());
+}
+
+//get highest risk zones using heap
+async function getHotZones(limit = 5){
+    const params = new URLSearchParams({
+        limit: limit
+    });
+
+    return await apiRequest("/hotzones?" + params.toString());
+}
+
+//get streets ranked by risk
+async function getDangerRankings(){
+    return await apiRequest("/danger");
+}
+
+//get active hazards in selected order
+async function getSortedHazards(order = "severity"){
+    const params = new URLSearchParams({
+        sort: order
+    });
+
+    return await apiRequest("/hazards?" + params.toString());
+}

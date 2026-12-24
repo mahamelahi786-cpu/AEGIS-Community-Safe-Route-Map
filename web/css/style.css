@@ -1032,3 +1032,120 @@ select:focus-visible{
     background: #ffedd5;
     color: #9a3412;
 }
+
+
+/* safety insight panels */
+
+.insight-panel{
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 18px;
+}
+
+.insight-panel h3{
+    margin: 0 0 10px;
+    color: #0f172a;
+}
+
+.insight-description{
+    font-size: 13px;
+    color: #64748b;
+    line-height: 1.5;
+    margin-bottom: 12px;
+}
+
+.insight-panel label{
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 6px;
+}
+
+.insight-panel select{
+    width: 100%;
+    padding: 9px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #ffffff;
+    color: #0f172a;
+}
+
+#nearby-status,
+#hotzones-status,
+#danger-status,
+#sorted-hazards-status{
+    font-size: 13px;
+    color: #64748b;
+    margin: 12px 0;
+}
+
+#nearby-list,
+#hotzones-list,
+#danger-list,
+#sorted-hazards-list{
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.insight-ranking-row{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 4px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.insight-ranking-row:last-child{
+    border-bottom: none;
+}
+
+.insight-rank{
+    min-width: 24px;
+    color: #64748b;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.insight-ranking-name{
+    flex: 1;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.insight-risk{
+    background: #f1f5f9;
+    color: #475569;
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.insight-risk-active{
+    background: #ffedd5;
+    color: #9a3412;
+}
+
+.insight-hazard-card{
+    padding: 12px;
+    margin-bottom: 8px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+}
+
+.insight-hazard-heading{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.insight-hazard-card p{
+    margin: 4px 0;
+    color: #475569;
+    font-size: 13px;
+}
