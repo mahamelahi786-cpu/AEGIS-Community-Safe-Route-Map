@@ -418,7 +418,82 @@ function selectCell(x, y){
     updateRouteControls();
 }
 
+function renderClusters(){
+
+    const clusterList = document.getElementById("cluster-list");
+    const clusterCount = document.getElementById("cluster-count");
+
+    clusterList.replaceChildren();
+
+    if(!dynamicMap || !Array.isArray(dynamicMap.clusters)){
+        clusterCount.textContent = "--";
+        clusterList.textContent = "Cluster data unavailable.";
+        return;
+    }
+
+    const clusters = dynamicMap.clusters;
+
+    clusterCount.textContent = clusters.length + " active " +
+        (clusters.length === 1 ? "cluster" : "clusters");
+
+    if(clusters.length === 0){
+
+        const message = document.createElement("p");
+
+        message.className = "cluster-empty";
+        message.textContent = "No active hazard clusters.";
+
+        clusterList.appendChild(message);
+
+        return;
+    }
+
+    for(const cluster of clusters){
+
+        const card = document.createElement("article");
+        card.className = "cluster-card";
+
+        const heading = document.createElement("h4");
+        heading.textContent = "Cluster " + cluster.id;
+
+        const size = document.createElement("p");
+        size.textContent = "Connected risky cells: " + cluster.size;
+
+        const risk = document.createElement("p");
+        risk.className = "cluster-risk";
+        risk.textContent = "Combined risk score: " + cluster.totalRisk;
+
+        const area = document.createElement("p");
+
+        area.textContent = "Area: (" + cluster.minX + ", " +
+            cluster.minY + ") to (" + cluster.maxX + ", " +
+            cluster.maxY + ")";
+
+        const cells = document.createElement("div");
+        cells.className = "cluster-cells";
+
+        for(const cell of cluster.cells){
+
+            const location = document.createElement("span");
+
+            location.className = "cluster-cell";
+            location.textContent = "(" + cell.x + ", " + cell.y + ")";
+
+            cells.appendChild(location);
+        }
+
+        card.appendChild(heading);
+        card.appendChild(size);
+        card.appendChild(risk);
+        card.appendChild(area);
+        card.appendChild(cells);
+
+        clusterList.appendChild(card);
+    }
+}
+
 function renderDynamicMap(){
+    renderClusters();
     for(let i = 0; i < cellButtons.length; i++){
         const button = cellButtons[i];
         const terrain = staticMap.terrain[i];
@@ -610,7 +685,7 @@ async function loadDynamicMap(){
         return;
     }
     const totalCells = staticMap.width * staticMap.height;
-    if(!Array.isArray(data.risk) || data.risk.length !== totalCells || !Array.isArray(data.hazards) || !Number.isSafeInteger(data.version)){
+    if(!Array.isArray(data.risk) || data.risk.length !== totalCells || !Array.isArray(data.hazards) || !Array.isArray(data.clusters) || !Number.isSafeInteger(data.version)){
         throw new Error("Invalid dynamic map data.");
     }
     const versionChanged = mapVersion !== data.version;
@@ -658,6 +733,7 @@ async function pollMap(){
 
         dynamicMap = null;
         mapVersion = -1;
+        renderClusters();
 
         renderLocationDetails();
         updateUndoControls();
@@ -744,6 +820,32 @@ function testMap(){
                 createdAt: now,
                 expiresAt: now + 86400
             }
+                ],
+        clusters: [
+            {
+                id: 1,
+                size: 1,
+                totalRisk: 2,
+                minX: 2,
+                minY: 3,
+                maxX: 2,
+                maxY: 3,
+                cells: [
+                    {x: 2, y: 3}
+                ]
+            },
+            {
+                id: 2,
+                size: 1,
+                totalRisk: 5,
+                minX: 7,
+                minY: 8,
+                maxX: 7,
+                maxY: 8,
+                cells: [
+                    {x: 7, y: 8}
+                ]
+            }
         ]
     };
 
@@ -811,6 +913,7 @@ async function submitReport(event){
             currentUser = null;
             dynamicMap = null;
             mapVersion = -1;
+            renderClusters();
 
             showMessage(mapMessage, "Unable to refresh map and user information.", true);
             invalidateRoute("Connection lost. Route information unavailable.");
@@ -859,6 +962,7 @@ async function submitVote(id, action){
         currentUser = null;
         dynamicMap = null;
         mapVersion = -1;
+        renderClusters();
 
         showMessage(mapMessage, "Unable to refresh map and user information.", true);
         invalidateRoute("Connection lost. Route information unavailable.");
@@ -913,6 +1017,7 @@ async function submitUndo(){
             currentUser = null;
             dynamicMap = null;
             mapVersion = -1;
+            renderClusters();
 
             showMessage(mapMessage, "Unable to refresh map and user information.", true);
             invalidateRoute("Connection lost. Route information unavailable.");
@@ -1030,7 +1135,14 @@ async function initializeMap(){
     }
     catch(error){
         stopPolling();
+
+        dynamicMap = null;
+        mapVersion = -1;
+
+        renderClusters();
         reportButton.disabled = true;
+        updateUndoControls();
+
         showMessage(mapMessage, error.message, true);
         showMessage(document.getElementById("server-status"), "Connection problem", true);
     }

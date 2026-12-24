@@ -5,6 +5,7 @@
 #include "server/ds/grid.h"
 #include "server/hazard/risk.h"
 #include "server/hazard/map_version.h"
+#include "server/algo/clusters.h"
 // generate static map JSON
 inline std::string buildStaticMapResponse(const Grid& grid){
     if(grid.empty()){
@@ -60,14 +61,60 @@ inline std::string buildHazardJson(const HazardRec& hazard, const ConfigRec& con
         .finish();
 }
 
-inline std::string buildDynamicMapResponse(
-    const Grid& grid,
-    HazardStore& store,
-    const ConfigRec& config,
-    const MapVersion& mapVersion,
-    int64_t clientVersion,
-    bool isNight,
-    const std::string& clustersJson = "[]"){
+//convert DFS clusters into JSON
+inline std::string buildClustersJson(const Grid& grid){
+
+    auto clusters = findHazardClusters(grid);
+
+    std::string result = "[";
+    bool firstCluster = true;
+
+    for(const auto& cluster : clusters){
+
+        if(!firstCluster){
+            result += ",";
+        }
+
+        firstCluster = false;
+
+        std::string cells = "[";
+        bool firstCell = true;
+
+        for(const auto& cell : cluster.cells){
+
+            if(!firstCell){
+                cells += ",";
+            }
+
+            firstCell = false;
+
+            cells += JsonWriter()
+                .num("x", cell.first)
+                .num("y", cell.second)
+                .finish();
+        }
+
+        cells += "]";
+
+        result += JsonWriter()
+            .num("id", cluster.id)
+            .num("size", cluster.size)
+            .num("totalRisk", cluster.totalRisk)
+            .num("minX", cluster.minX)
+            .num("minY", cluster.minY)
+            .num("maxX", cluster.maxX)
+            .num("maxY", cluster.maxY)
+            .raw("cells", cells)
+            .finish();
+    }
+
+    result += "]";
+
+    return result;
+}
+
+inline std::string buildDynamicMapResponse(const Grid& grid, HazardStore& store, const ConfigRec& config,const MapVersion& mapVersion, int64_t clientVersion,
+    bool isNight){
     if(grid.empty()){
         return errorJson("MAP_NOT_LOADED", "Grid is not loaded");
     }
@@ -116,6 +163,7 @@ inline std::string buildDynamicMapResponse(
 
     risks += "]";
     hazards += "]";
+    std::string clustersJson = buildClustersJson(grid);
     return JsonWriter()
         .num("version", mapVersion.getVersion())
         .boolean("isNight", isNight)

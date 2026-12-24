@@ -110,6 +110,8 @@ int main(){
         assert(response.find("\"name\":\"Pothole\"") != string::npos);
         assert(response.find("\"version\":100000002") != string::npos);
 
+        assert(response.find("\"clusters\":[{") != string::npos);
+        assert(response.find("\"totalRisk\":4") != string::npos);
         cout << "Test 10 passed: Active hazard response" << endl;
         assert(recalculateGridRisk(grid, store, config, 0, err));
 
@@ -122,6 +124,7 @@ int main(){
         assert(response.find("\"isNight\":true") != string::npos);
         assert(response.find("\"risk\":8,") != string::npos);
 
+        assert(response.find("\"totalRisk\":8") != string::npos);
         cout << "Test 11 passed: Night risk response" << endl;
 
         config.slot[CFG_REFRESH_SEC] = 3;
@@ -138,14 +141,12 @@ int main(){
 
         cout << "Test 12 passed: Dynamic settings" << endl;
 
-        response = buildDynamicMapResponse(
-            grid, store, config, version, -1, true,
-            "[{\"size\":1}]"
-        );
+        response = buildDynamicMapResponse(grid, store, config, version, -1, true);
 
-        assert(response.find("\"clusters\":[{\"size\":1}]") != string::npos);
+    string expectedCluster = "\"clusters\":[{\"id\":1,\"size\":1,\"totalRisk\":8," "\"minX\":2,\"minY\":3,\"maxX\":2,\"maxY\":3," "\"cells\":[{\"x\":2,\"y\":3}]}]";
 
-        cout << "Test 13 passed: Cluster JSON integration" << endl;
+    assert(response.find(expectedCluster) != string::npos);
+    cout << "Test 13 passed: Actual DFS cluster JSON integration" << endl;
 
         hazard.status = HAZARD_FIXED;
         hazard.resolvedAt = 110000;
@@ -164,6 +165,7 @@ int main(){
         assert(response.find("\"hazards\":[]") != string::npos);
         assert(grid.getRisk(2, 3) == 0);
 
+        assert(response.find("\"clusters\":[]") != string::npos);
         cout << "Test 14 passed: Resolved hazard removed" << endl;
         assert(grid.addHazard(2, 4, FLOODING, 999));
         response = buildDynamicMapResponse(grid, store, config, version, -1, false);
