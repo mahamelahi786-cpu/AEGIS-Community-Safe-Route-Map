@@ -62,7 +62,7 @@ public:
     }
 
     //rebuild runtime data after event recovery
-    bool rebuild(const Settings& settings, int64_t now, std::string& err){
+    bool rebuild(const Settings& settings, int64_t now, std::string& err, EventLog* log = nullptr){
         ConfigRec config = makeHazardConfig(settings);
 
         if(!store.rebuildGrid(grid, err)){
@@ -77,8 +77,15 @@ public:
             return false;
         }
 
-        if(!undoManager.rebuild(store, err)){
-            return false;
+        if(log != nullptr){
+            if(!undoManager.rebuild(store, *log, err)){
+                return false;
+            }
+        }
+        else{
+            if(!undoManager.rebuild(store, err)){
+                return false;
+            }
         }
 
         if(!recycleManager.rebuild(store, err)){

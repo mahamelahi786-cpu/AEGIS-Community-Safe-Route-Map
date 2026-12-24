@@ -25,6 +25,7 @@
 #include "server/hazard/user_event_recovery.h"
 #include "server/hazard/map_routes.h"
 #include "server/leaderboard/leaderboard.h"
+#include "server/hazard/lifecycle_routes.h"
 
 static HttpServer* g_server = nullptr;
 
@@ -115,7 +116,7 @@ int main(int argc, char** argv) {
     }
 
     //rebuild hazard structures after recovery
-    if(!hazardRuntime.rebuild(settings, nowSeconds(), err)){
+    if(!hazardRuntime.rebuild(settings, nowSeconds(), err, &eventLog)){
         std::cerr << "Hazard rebuild error: " << err << std::endl;
         return 1;
     }
@@ -182,7 +183,10 @@ int main(int argc, char** argv) {
     router.add("POST", "/signup", [&](const Request& r) { return auth.signup(r, nowSeconds()); });
     router.add("POST", "/login", [&](const Request& r) { return auth.login(r, nowSeconds()); });
     router.add("POST", "/logout", [&](const Request& r) { return auth.logout(r); });
-    router.add("GET", "/me", [&](const Request& r) { return auth.me(r, nowSeconds()); });
+    //return user details and undo availability
+    router.add("GET", "/me", [&](const Request& r){
+        return handleMeWithUndo(r, auth, hazardRuntime, settings, nowSeconds());
+    });
     router.add("GET", "/admin/config", [&](const Request& r) { return adminConfig.get(r, nowSeconds()); });
     router.add("PUT", "/admin/config", [&](const Request& r) { return adminConfig.put(r, nowSeconds()); });
     router.add("POST", "/admin/archive", [&](const Request& r) { return snapshots.post(r, nowSeconds()); });
@@ -220,6 +224,26 @@ int main(int argc, char** argv) {
     //connect hazard report endpoint
     router.add("POST", "/hazard/confirm", [&](const Request& r){
         return handleHazardVote(r, auth, users, hazardRuntime, eventLog, settings, nowSeconds(), runtimeFailed);
+    });
+
+    //undo latest eligible hazard report
+    router.add("POST", "/hazard/undo", [&](const Request& r){
+        return handleHazardUndo(r, auth, hazardRuntime, eventLog, settings, nowSeconds(), runtimeFailed);
+    });
+
+    //remove hazard by admin
+    router.add("POST", "/admin/hazard/remove", [&](const Request& r){
+        return handleAdminRemoval(r, auth, hazardRuntime, eventLog, settings, nowSeconds(), runtimeFailed);
+    });
+
+    //view recently removed or undone hazards
+    router.add("GET", "/admin/recycle", [&](const Request& r){
+        return handleRecycleList(r, auth, hazardRuntime, nowSeconds());
+    });
+
+    //restore latest recycled hazard
+    router.add("POST", "/admin/restore", [&](const Request& r){
+        return handleAdminRestore(r, auth, hazardRuntime, eventLog, settings, nowSeconds(), runtimeFailed);
     });
 
     //return static map structure

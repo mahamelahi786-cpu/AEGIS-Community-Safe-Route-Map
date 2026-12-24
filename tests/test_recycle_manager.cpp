@@ -215,9 +215,96 @@ int main(){
         cout << "Test 17: Restart LIFO protection passed" << endl;
     }
 
+
+    {
+        HazardStore store;
+        assert(store.open(string(directory) + "/recent_hazards.bin", err));
+
+        RecycleManager manager;
+        vector<HazardRec> recent;
+        HazardRec result{};
+
+        assert(manager.getRecent(store, recent, err));
+        assert(recent.empty());
+        assert(err.empty());
+
+        cout << "Test 18: Empty recycle listing passed" << endl;
+
+        for(uint32_t i = 1; i <= 7; i++){
+            uint8_t status;
+
+            if(i % 2 == 0){
+                status = HAZARD_UNDONE;
+            }
+            else{
+                status = HAZARD_REMOVED;
+            }
+
+            HazardRec hazard = makeHazard(i, status, i);
+
+            assert(store.append(hazard));
+            assert(manager.recordRemoval(hazard));
+        }
+
+        assert(manager.size() == 7);
+        assert(manager.getRecent(store, recent, err));
+        assert(recent.size() == 5);
+
+        cout << "Test 19: Latest five hazards listing passed" << endl;
+
+        for(int i = 0; i < 5; i++){
+            assert(recent[i].id == static_cast<uint32_t>(7 - i));
+        }
+
+        cout << "Test 20: Recycle listing LIFO ordering passed" << endl;
+
+        assert(manager.size() == 7);
+        assert(manager.getNextRestore(store, result, err));
+        assert(result.id == 7);
+
+        assert(manager.getRecent(store, recent, err));
+        assert(recent.size() == 5);
+        assert(recent[0].id == 7);
+        assert(manager.size() == 7);
+
+        cout << "Test 21: Listing without modifying original stack passed" << endl;
+
+        HazardRec hazard{};
+
+        assert(store.get(7, hazard));
+
+        hazard.status = HAZARD_ACTIVE;
+        hazard.resolvedAt = 0;
+        hazard.expiresAt = 10000;
+        hazard.lastSeq = 8;
+
+        assert(store.update(hazard));
+
+        assert(manager.getRecent(store, recent, err));
+        assert(recent.size() == 5);
+
+        for(int i = 0; i < 5; i++){
+            assert(recent[i].id == static_cast<uint32_t>(6 - i));
+        }
+
+        assert(manager.size() == 7);
+
+        cout << "Test 22: Listing skips stale entries without modifying stack passed" << endl;
+
+        HazardRec missing = makeHazard(99, HAZARD_REMOVED, 9);
+
+        assert(manager.recordRemoval(missing));
+        assert(!manager.getRecent(store, recent, err));
+        assert(!err.empty());
+        assert(recent.empty());
+        assert(manager.size() == 8);
+
+        cout << "Test 23: Recycle listing storage error detection passed" << endl;
+    }
+
     filesystem::remove_all(directory);
 
-    cout << "\nAll 17 recycle manager tests passed!" << endl;
+    cout << "\nAll 23 recycle manager tests passed!" << endl;
 
     return 0;
 }

@@ -114,25 +114,35 @@ int main(){
 
         assert(store.update(h5));
 
-        assert(manager.getNextUndo(store, 1, 1000, result, err));
-        assert(result.id == 3);
-        assert(manager.size(1) == 2);
+        assert(!manager.getNextUndo(store, 1, 1000, result, err));
+        assert(!err.empty());
+        assert(manager.size(1) == 3);
 
-        cout << "Test 8: Confirmed hazard skipped passed" << endl;
+        cout << "Test 8: Confirmed hazard blocks undo passed" << endl;
+
+
+        h5.status = HAZARD_REMOVED;
+        h5.resolvedAt = 1000;
+        h5.lastSeq = 8;
+
+        assert(store.update(h5));
 
         h3.fixedVotes = 1;
-        h3.lastSeq = 8;
+        h3.lastSeq = 9;
 
         assert(store.update(h3));
 
-        assert(manager.getNextUndo(store, 1, 1000, result, err));
-        assert(result.id == 1);
-        assert(manager.size(1) == 1);
+        assert(!manager.getNextUndo(store, 1, 1000, result, err));
+        assert(!err.empty());
+        assert(manager.size(1) == 2);
+        cout << "Test 9: Fixed-voted hazard blocks undo passed" << endl;
 
-        cout << "Test 9: Fixed-voted hazard skipped passed" << endl;
-
+        h3.status = HAZARD_REMOVED;
+        h3.resolvedAt = 1000;
+        h3.lastSeq = 10;
+        assert(store.update(h3));
         h1.expiresAt = 1500;
-        h1.lastSeq = 9;
+        h1.lastSeq = 11;
 
         assert(store.update(h1));
 
@@ -266,8 +276,8 @@ int main(){
         assert(manager.rebuild(store, err));
 
         assert(!manager.getNextUndo(store, 1, 2000, result, err));
-        assert(manager.size(1) == 0);
-        assert(err.empty());
+        assert(manager.size(1) == 2);
+        assert(!err.empty());
 
         cout << "Test 19: Restored confirmed hazard remains ineligible passed" << endl;
 

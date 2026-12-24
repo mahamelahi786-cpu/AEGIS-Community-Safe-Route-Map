@@ -96,6 +96,33 @@ public:
         return false;
     }
 
+    //get latest recycled hazards without changing original stack
+    bool getRecent(HazardStore& store, std::vector<HazardRec>& result, std::string& err, int limit = 5) const{
+        err.clear();
+        result.clear();
+        Stack<uint32_t> temp = recycleStack;
+
+        while(!temp.empty() && static_cast<int>(result.size()) < limit){
+            uint32_t id = temp.top();
+            temp.pop();
+
+            HazardRec hazard{};
+
+            if(!store.get(id, hazard)){
+                err = "Cannot read recycled hazard";
+                result.clear();
+                return false;
+            }
+
+            if(canRestore(hazard)){
+                result.push_back(hazard);
+            }
+        }
+
+        return true;
+    }
+
+
     bool removeProcessed(uint32_t hazardId){
         if(recycleStack.empty() ||  recycleStack.top() != hazardId){
             return false;

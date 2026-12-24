@@ -1,4 +1,5 @@
 #pragma once
+
 #include <cstdint>
 #include <string>
 #include <algorithm>
@@ -446,7 +447,7 @@ inline bool processRestore(RecycleManager& recycleManager, UndoManager& undoMana
     }
 
     //rebuild undo stacks to maintain correct ordering
-    if(!undoManager.rebuild(store, err)){
+    if(!undoManager.rebuild(store, log, err)){
         err = "Undo rebuild failed; recovery required: " + err;
         return false;
     }
@@ -454,7 +455,7 @@ inline bool processRestore(RecycleManager& recycleManager, UndoManager& undoMana
     return true;
 }
 
-// ave new report and update its undo and expiry entries
+//save new report and update its undo and expiry entries
 inline bool saveReportWithManagers(EventRec& event, EventLog& log, HazardStore& store, Grid& grid, const ConfigRec& config, MapVersion& mapVersion, UndoManager& undoManager, ExpiryManager& expiryManager, std::string& err){
     if(!saveReportEvent(event, log, store, grid, config, mapVersion, err)){
         return false;

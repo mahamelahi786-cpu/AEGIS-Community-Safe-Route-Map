@@ -80,8 +80,8 @@ int main(){
         assert(!processUndo(undoManager, recycleManager, store, log, grid, config, version, 1, now + 120, err));
 
         assert(log.lastSeq() == oldSeq);
-        assert(undoManager.size(1) == 0);
-
+        assert(undoManager.size(1) == 1);
+        assert(!err.empty());
         cout << "Test 3 passed: Confirmed hazard cannot be undone" << endl;
 
         assert(processExpiredHazards(expiryManager, store, log, grid, config, version, originalExpiry, expiredCount, err));
@@ -121,7 +121,7 @@ int main(){
         assert(saveReportWithManagers(event, log, store, grid, config, version, undoManager, expiryManager, err));
 
         assert(store.count() == 3);
-        assert(undoManager.size(1) == 2);
+        assert(undoManager.size(1) == 3);
 
         cout << "Test 6 passed: Multiple reports recorded" << endl;
 
@@ -130,7 +130,7 @@ int main(){
         assert(store.get(3, hazard));
         assert(hazard.status == HAZARD_UNDONE);
         assert(grid.getActiveHazard(2, 4, POTHOLE) == 0);
-        assert(undoManager.size(1) == 1);
+        assert(undoManager.size(1) == 2);
         assert(recycleManager.size() == 1);
 
         assert(store.get(2, hazard));
@@ -264,7 +264,11 @@ int main(){
         assert(store.get(4, hazard));
         assert(hazard.confirms == 1);
         assert(hazard.status == HAZARD_ACTIVE);
-        assert(undoManager.size(2) == 0);
+        assert(undoManager.size(2) == 1);
+
+        assert(!undoManager.getNextUndo(store, 2, now + 371, hazard, err));
+        assert(!err.empty());
+        assert(undoManager.size(2) == 1);
 
         cout << "Test 17 passed: Restored confirmation history preserved" << endl;
 
@@ -365,7 +369,7 @@ int main(){
 
         assert(recalculateGridRisk(newGrid, store, config, now + 450, err));
 
-        assert(undoManager.rebuild(store, err));
+        assert(undoManager.rebuild(store, log, err));
         assert(expiryManager.rebuild(store, err));
         assert(recycleManager.rebuild(store, err));
 
@@ -401,9 +405,83 @@ int main(){
         cout << "Test 24 passed: Complete lifecycle reconstruction after restart" << endl;
     }
 
+    {
+        HazardStore store;
+        EventLog log;
+        Grid newGrid;
+
+        UndoManager undoManager;
+        ExpiryManager expiryManager;
+        RecycleManager recycleManager;
+
+        assert(store.open(folder + "/ordering_hazards.bin", err));
+        assert(log.open(folder + "/ordering_events.log", err));
+        assert(newGrid.load("data/map.bin", err));
+
+        int64_t time = 36000;
+        MapVersion newVersion(time);
+
+        EventRec event{};
+        HazardRec hazard{};
+
+        assert(prepareReportEvent(newGrid, store, log, config, 1, 2, 3, POTHOLE, 4, time, event, err));
+        assert(saveReportWithManagers(event, log, store, newGrid, config, newVersion, undoManager, expiryManager, err));
+
+        assert(prepareReportEvent(newGrid, store, log, config, 1, 2, 4, POTHOLE, 3, time + 10, event, err));
+        assert(saveReportWithManagers(event, log, store, newGrid, config, newVersion, undoManager, expiryManager, err));
+
+        assert(prepareConfirmEvent(store, log, config, 1, 2, time + 20, event, err));
+        assert(saveVoteWithManagers(event, log, store, newGrid, config, newVersion, expiryManager, err));
+
+        assert(undoManager.getNextUndo(store, 1, time + 30, hazard, err));
+        assert(hazard.id == 2);
+
+        UndoManager rebuiltManager;
+
+        assert(rebuiltManager.rebuild(store, log, err));
+        assert(rebuiltManager.size(1) == 2);
+        assert(rebuiltManager.getNextUndo(store, 1, time + 30, hazard, err));
+        assert(hazard.id == 2);
+
+        cout << "Test 25 passed: Confirmation does not change reconstructed undo order" << endl;
+
+        assert(store.get(1, hazard));
+        assert(hazard.lastSeq == 3);
+        assert(hazard.confirms == 1);
+
+        cout << "Test 26 passed: Reconstruction preserves persistent event sequence" << endl;
+
+        assert(processAdminRemoval(recycleManager, store, log, newGrid, config, newVersion, 99, true, 1, time + 40, err));
+
+        assert(processRestore(recycleManager, undoManager, expiryManager, store, log, newGrid, config, newVersion, 99, true, time + 50, err));
+
+        assert(undoManager.size(1) == 2);
+        assert(!undoManager.getNextUndo(store, 1, time + 60, hazard, err));
+        assert(!err.empty());
+
+        assert(rebuiltManager.rebuild(store, log, err));
+        assert(rebuiltManager.size(1) == 2);
+        assert(!rebuiltManager.getNextUndo(store, 1, time + 60, hazard, err));
+        assert(!err.empty());
+
+        cout << "Test 27 passed: Restored confirmed hazard blocks undo consistently" << endl;
+
+        assert(processAdminRemoval(recycleManager, store, log, newGrid, config, newVersion, 99, true, 1, time + 70, err));
+
+        assert(undoManager.getNextUndo(store, 1, time + 80, hazard, err));
+        assert(hazard.id == 2);
+
+        assert(rebuiltManager.rebuild(store, log, err));
+        assert(rebuiltManager.size(1) == 1);
+        assert(rebuiltManager.getNextUndo(store, 1, time + 80, hazard, err));
+        assert(hazard.id == 2);
+
+        cout << "Test 28 passed: Runtime and reconstructed undo order remain consistent" << endl;
+    }
+
     filesystem::remove_all(folder);
 
-    cout << "\nAll 24 lifecycle service tests passed!" << endl;
+    cout << "\nAll 28 lifecycle service tests passed!" << endl;
 
     return 0;
 }

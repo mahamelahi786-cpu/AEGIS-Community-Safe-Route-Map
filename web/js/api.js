@@ -120,3 +120,9 @@ async function getRoutes(startX, startY, endX, endY){
     });
     return await apiRequest("/route?" + params.toString());
 }
+
+async function undoHazard(id){
+    return await apiRequest("/hazard/undo", "POST", {
+        id: id
+    });
+}

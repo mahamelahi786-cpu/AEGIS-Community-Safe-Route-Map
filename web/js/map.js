@@ -39,6 +39,51 @@ const hazardSeverity = document.getElementById("hazard-severity");
 const mapMessage = document.getElementById("map-message");
 const reportMessage = document.getElementById("report-message");
 
+const undoButton = document.getElementById("undo-button");
+const undoDetails = document.getElementById("undo-details");
+const undoMessage = document.getElementById("undo-message");
+const reportsRemaining = document.getElementById("reports-remaining");
+const userReputation = document.getElementById("user-reputation");
+
+function updateUndoControls(){
+    if(!currentUser){
+        undoButton.disabled = true;
+        undoDetails.textContent = "No report available to undo.";
+        reportsRemaining.textContent = "Reports remaining: --";
+        userReputation.textContent = "Reputation: --";
+        return;
+    }
+
+    reportsRemaining.textContent = "Reports remaining: " + currentUser.reportsLeft;
+    userReputation.textContent = "Reputation: " + currentUser.reputation + " pts";
+
+    const target = currentUser.undoTarget;
+
+    undoButton.disabled = !target || !dynamicMap || requestInProgress || (dynamicMap.lockMode && currentUser.role !== "admin");
+
+    if(!target){
+        undoDetails.textContent = "No eligible report available to undo.";
+        return;
+    }
+
+    undoDetails.textContent = `Latest report #${target.id} at (${target.x}, ${target.y}), severity ${target.severity}`;
+}
+
+async function refreshCurrentUser(){
+    try{
+        currentUser = await getCurrentUser();
+
+        document.getElementById("current-user").textContent = currentUser.username;
+
+        updateUndoControls();
+    }
+    catch(error){
+        currentUser = null;
+        updateUndoControls();
+        throw error;
+    }
+}
+
 function updateRouteControls(){
     const canSelect = selectedCell !== null && dynamicMap !== null;
     setStartButton.disabled = !canSelect;
@@ -591,17 +636,32 @@ async function loadDynamicMap(){
 async function pollMap(){
     try{
         if(!requestInProgress){
-            await loadDynamicMap();
-            await loadLeaderboard();
-            showMessage(document.getElementById("server-status"), "Server connected");
+            requestInProgress = true;
+
+            try{
+                await loadDynamicMap();
+                await refreshCurrentUser();
+                await loadLeaderboard();
+
+                showMessage(document.getElementById("server-status"), "Server connected");
+            }
+            finally{
+                requestInProgress = false;
+                renderLocationDetails();
+                updateUndoControls();
+            }
         }
     }
     catch(error){
         showMessage(mapMessage, error.message, true);
         showMessage(document.getElementById("server-status"), "Connection problem", true);
+
         dynamicMap = null;
         mapVersion = -1;
+
         renderLocationDetails();
+        updateUndoControls();
+
         invalidateRoute("Connection lost. Route information unavailable.");
     }
     finally{
@@ -731,6 +791,7 @@ async function submitReport(event){
 
     requestInProgress = true;
     renderLocationDetails();
+    updateUndoControls();
     try{
         const data = await reportHazard(x, y, type, severity);
         showMessage(reportMessage, data.message || "Report submitted successfully.");
@@ -742,10 +803,25 @@ async function submitReport(event){
     }
 
     finally{
+        try{
+            await loadDynamicMap();
+            await refreshCurrentUser();
+        }
+        catch(error){
+            currentUser = null;
+            dynamicMap = null;
+            mapVersion = -1;
+
+            showMessage(mapMessage, "Unable to refresh map and user information.", true);
+            invalidateRoute("Connection lost. Route information unavailable.");
+        }
+
         requestInProgress = false;
+
         renderLocationDetails();
+        updateUndoControls();
+        }
     }
-}
 
 async function submitVote(id, action){
     if(requestInProgress){
@@ -764,6 +840,7 @@ async function submitVote(id, action){
     }
     requestInProgress = true;
     renderLocationDetails();
+    updateUndoControls();
     try{
         const data = await confirmHazard(id, action);
         showMessage(mapMessage, data.message || "Vote submitted successfully.");
@@ -774,8 +851,77 @@ async function submitVote(id, action){
     }
 
     finally{
+    try{
+        await loadDynamicMap();
+        await refreshCurrentUser();
+    }
+    catch(error){
+        currentUser = null;
+        dynamicMap = null;
+        mapVersion = -1;
+
+        showMessage(mapMessage, "Unable to refresh map and user information.", true);
+        invalidateRoute("Connection lost. Route information unavailable.");
+    }
+
+    requestInProgress = false;
+
+    renderLocationDetails();
+    updateUndoControls();
+    }
+}
+
+async function submitUndo(){
+    if(requestInProgress || !currentUser || !dynamicMap || !currentUser.undoTarget){
+        return;
+    }
+
+    if(dynamicMap.lockMode && currentUser.role !== "admin"){
+        showMessage(undoMessage, "Undo is temporarily locked.", true);
+        return;
+    }
+
+    const target = currentUser.undoTarget;
+
+    const confirmed = window.confirm(`Undo your report #${target.id} at (${target.x}, ${target.y})?`);
+
+    if(!confirmed){
+        return;
+    }
+
+    requestInProgress = true;
+
+    renderLocationDetails();
+    updateUndoControls();
+
+    try{
+        const data = await undoHazard(target.id);
+
+        currentUser.undoTarget = null;
+
+        showMessage(undoMessage, data.message || "Report undone successfully.");
+    }
+    catch(error){
+        showMessage(undoMessage, error.message, true);
+    }
+    finally{
+        try{
+            await loadDynamicMap();
+            await refreshCurrentUser();
+        }
+        catch(error){
+            currentUser = null;
+            dynamicMap = null;
+            mapVersion = -1;
+
+            showMessage(mapMessage, "Unable to refresh map and user information.", true);
+            invalidateRoute("Connection lost. Route information unavailable.");
+        }
+
         requestInProgress = false;
+
         renderLocationDetails();
+        updateUndoControls();
     }
 }
 
@@ -803,6 +949,8 @@ async function handleLogout(){
 }
 
 reportForm.addEventListener("submit", submitReport);
+undoButton.addEventListener("click", submitUndo);
+
 
 document.getElementById("logout-button")
     .addEventListener("click", handleLogout);
@@ -873,10 +1021,10 @@ async function initializeMap(){
         return;
     }
     try{
-        currentUser = await getCurrentUser();
-        document.getElementById("current-user").textContent = currentUser.username;
+        await refreshCurrentUser();
         await loadStaticMap();
         await loadDynamicMap();
+        updateUndoControls();
         showMessage(document.getElementById("server-status"), "Server connected");
         startPolling();
     }
