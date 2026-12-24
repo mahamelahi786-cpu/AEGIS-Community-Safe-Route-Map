@@ -168,6 +168,7 @@ inline std::string buildDynamicMapResponse(const Grid& grid, HazardStore& store,
         .num("version", mapVersion.getVersion())
         .boolean("isNight", isNight)
         .num("refreshSeconds", config.slot[CFG_REFRESH_SEC])
+        .num("maxSeverity", config.slot[CFG_MAX_SEVERITY])
         .boolean("lockMode", config.slot[CFG_LOCK_MODE] != 0)
         .raw("risk", risks)
         .raw("hazards", hazards)

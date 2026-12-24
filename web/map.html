@@ -178,11 +178,26 @@
     <h3>Plan Your Route</h3>
 
     <p class="route-description">
-        Select a road or landmark on the map, then set your start and destination.
+        Search for a street or landmark, or select a location directly on the map.
     </p>
 
     <div class="route-location">
         <strong>Starting Location</strong>
+
+        <div class="place-search">
+    <label for="start-search">Search starting location</label>
+
+    <input type="search"
+           id="start-search"
+           placeholder="e.g. Liberty Market"
+           maxlength="31"
+           autocomplete="off">
+
+    <div id="start-suggestions"
+         class="place-suggestions"
+         aria-live="polite"
+         hidden></div>
+</div>
 
         <p id="route-start-label">Not selected</p>
 
@@ -196,6 +211,21 @@
 
     <div class="route-location">
         <strong>Destination</strong>
+
+        <div class="place-search">
+    <label for="end-search">Search destination</label>
+
+    <input type="search"
+           id="end-search"
+           placeholder="e.g. Gulberg Hospital"
+           maxlength="31"
+           autocomplete="off">
+
+    <div id="end-suggestions"
+         class="place-suggestions"
+         aria-live="polite"
+         hidden></div>
+</div>
 
         <p id="route-end-label">Not selected</p>
 
@@ -339,6 +369,44 @@
     </p>
 
 </section>
+
+
+<section class="area-panel">
+
+    <h3>Area Explorer</h3>
+
+    <p class="area-description">
+        Explore city zones, streets and landmarks with their current risk totals.
+    </p>
+
+    <div class="area-actions">
+
+        <button type="button"
+                id="area-outline-button"
+                class="secondary-button"
+                aria-pressed="true">
+            Outline
+        </button>
+
+        <button type="button"
+                id="area-levels-button"
+                class="secondary-button"
+                aria-pressed="false">
+            By Level
+        </button>
+
+    </div>
+
+    <p id="area-status"
+       role="status"
+       aria-live="polite">
+        Loading areas...
+    </p>
+
+    <div id="area-list"></div>
+
+</section>
+
 
 <section class="leaderboard-panel">
 

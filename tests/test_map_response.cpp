@@ -50,6 +50,7 @@ int main(){
     config.slot[CFG_NIGHT_END] = 6;
     config.slot[CFG_UTC_OFFSET] = 5;
     config.slot[CFG_REFRESH_SEC] = 2;
+    config.slot[CFG_MAX_SEVERITY] = 5;
     config.slot[CFG_LOCK_MODE] = 0;
 
     char tempPath[] = "/tmp/aegis_map_XXXXXX";
@@ -68,6 +69,7 @@ int main(){
         assert(response.find("\"risk\":[") != string::npos);
         assert(response.find("\"isNight\":false") != string::npos);
 
+        assert(response.find("\"maxSeverity\":5,") != string::npos);
         cout << "Test 7 passed: Empty dynamic map" << endl;
 
         response = buildDynamicMapResponse(grid, store, config, version, version.getVersion(), false);
@@ -128,6 +130,7 @@ int main(){
         cout << "Test 11 passed: Night risk response" << endl;
 
         config.slot[CFG_REFRESH_SEC] = 3;
+        config.slot[CFG_MAX_SEVERITY] = 8;
         config.slot[CFG_LOCK_MODE] = 1;
 
         version.increment();
@@ -137,6 +140,7 @@ int main(){
         );
 
         assert(response.find("\"refreshSeconds\":3") != string::npos);
+        assert(response.find("\"maxSeverity\":8,") != string::npos);
         assert(response.find("\"lockMode\":true") != string::npos);
 
         cout << "Test 12 passed: Dynamic settings" << endl;

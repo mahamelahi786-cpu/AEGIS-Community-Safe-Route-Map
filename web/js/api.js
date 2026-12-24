@@ -126,3 +126,21 @@ async function undoHazard(id){
         id: id
     });
 }
+
+//search places using BST
+async function getPlaceSuggestions(prefix){
+    const params = new URLSearchParams({
+        q: prefix
+    });
+
+    return await apiRequest("/search?" + params.toString());
+}
+
+//get area hierarchy and risk totals
+async function getAreas(view = "outline"){
+    const params = new URLSearchParams({
+        view: view
+    });
+
+    return await apiRequest("/areas?" + params.toString());
+}

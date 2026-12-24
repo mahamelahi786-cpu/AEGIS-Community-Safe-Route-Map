@@ -18,6 +18,32 @@ let routeData = null;
 let routeRequestId = 0;
 let routeLoading = false;
 
+const startSearch = document.getElementById("start-search");
+const endSearch = document.getElementById("end-search");
+
+const startSuggestions = document.getElementById("start-suggestions");
+const endSuggestions = document.getElementById("end-suggestions");
+
+const startSearchState = {
+    timer: null,
+    requestId: 0
+};
+
+const endSearchState = {
+    timer: null,
+    requestId: 0
+};
+
+let areaView = "outline";
+let areaRequestId = 0;
+let loadedAreaVersion = -1;
+
+const areaList = document.getElementById("area-list");
+const areaStatus = document.getElementById("area-status");
+
+const areaOutlineButton = document.getElementById("area-outline-button");
+const areaLevelsButton = document.getElementById("area-levels-button");
+
 const setStartButton = document.getElementById("set-start-button");
 const setEndButton = document.getElementById("set-end-button");
 const compareRoutesButton = document.getElementById("compare-routes-button");
@@ -86,16 +112,20 @@ async function refreshCurrentUser(){
 
 function updateRouteControls(){
     const canSelect = selectedCell !== null && dynamicMap !== null;
+
     setStartButton.disabled = !canSelect;
     setEndButton.disabled = !canSelect;
 
+    startSearch.disabled = !dynamicMap;
+    endSearch.disabled = !dynamicMap;
+
     compareRoutesButton.disabled = !routeStart || !routeEnd || !dynamicMap || routeLoading;
+
     document.getElementById("route-start-label").textContent = routeStart ?
-        `Cell (${routeStart.x}, ${routeStart.y})` : "Not selected";
+        `${routeStart.name || "Cell"} (${routeStart.x}, ${routeStart.y})` : "Not selected";
 
     document.getElementById("route-end-label").textContent = routeEnd ?
-        `Cell (${routeEnd.x}, ${routeEnd.y})` :
-        "Not selected";
+        `${routeEnd.name || "Cell"} (${routeEnd.x}, ${routeEnd.y})` : "Not selected";
 }
 
 function clearRouteHighlights(){
@@ -121,28 +151,164 @@ function invalidateRoute(message = ""){
     updateRouteControls();
 }
 
-function setRoutePoint(isStart){
-    if(!selectedCell || !dynamicMap){
+function setRoutePoint(isStart, place = null){
+    if(!dynamicMap || !staticMap){
         return;
     }
+
+    const source = place || selectedCell;
+
+    if(!source){
+        return;
+    }
+
+    const x = source.x;
+    const y = source.y;
+
+    if(!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= staticMap.width || y >= staticMap.height){
+        return;
+    }
+
+    if(staticMap.terrain[getCellIndex(x, y)] === 0){
+        return;
+    }
+
     const point = {
-        x: selectedCell.x,
-        y: selectedCell.y
+        x: x,
+        y: y,
+        name: place ? place.name : ""
     };
+
     if(isStart){
         routeStart = point;
+        startSearch.value = point.name;
     }
     else{
         routeEnd = point;
+        endSearch.value = point.name;
     }
+
+    clearPlaceSuggestions(isStart);
     invalidateRoute();
 }
 
 function clearRoute(){
     routeStart = null;
     routeEnd = null;
+
+    startSearch.value = "";
+    endSearch.value = "";
+
+    clearPlaceSuggestions(true);
+    clearPlaceSuggestions(false);
+
     invalidateRoute();
 }
+
+
+//clear old suggestions and pending requests
+function clearPlaceSuggestions(isStart){
+    const state = isStart ? startSearchState : endSearchState;
+    const container = isStart ? startSuggestions : endSuggestions;
+
+    clearTimeout(state.timer);
+    state.requestId++;
+
+    container.replaceChildren();
+    container.hidden = true;
+}
+
+//show matching streets and landmarks
+function renderPlaceSuggestions(results, isStart){
+    const container = isStart ? startSuggestions : endSuggestions;
+
+    container.replaceChildren();
+    container.hidden = false;
+
+    if(results.length === 0){
+        container.textContent = "No matching places found.";
+        return;
+    }
+
+    for(const place of results){
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "place-suggestion";
+
+        const name = document.createElement("strong");
+        name.textContent = place.name;
+
+        const details = document.createElement("span");
+
+        const type = place.kind === 4 ? "Landmark" : "Street";
+
+        details.textContent = `${type} (${place.x}, ${place.y})`;
+
+        button.append(name, details);
+
+        button.addEventListener("click", function(){
+            setRoutePoint(isStart, place);
+        });
+
+        container.appendChild(button);
+    }
+}
+
+//search after user stops typing
+function schedulePlaceSearch(isStart){
+    const input = isStart ? startSearch : endSearch;
+    const container = isStart ? startSuggestions : endSuggestions;
+    const state = isStart ? startSearchState : endSearchState;
+
+    clearPlaceSuggestions(isStart);
+
+    if(isStart){
+        routeStart = null;
+    }
+    else{
+        routeEnd = null;
+    }
+
+    invalidateRoute();
+
+    const prefix = input.value.trim();
+
+    if(!prefix || !dynamicMap){
+        return;
+    }
+
+    const requestId = state.requestId;
+
+    container.hidden = false;
+    container.textContent = "Searching...";
+
+    state.timer = setTimeout(async function(){
+
+        try{
+            const data = await getPlaceSuggestions(prefix);
+
+            if(requestId !== state.requestId || !dynamicMap){
+                return;
+            }
+
+            if(!Array.isArray(data.results)){
+                throw new Error("Invalid search results.");
+            }
+
+            renderPlaceSuggestions(data.results, isStart);
+        }
+        catch(error){
+            if(requestId !== state.requestId || !dynamicMap){
+                return;
+            }
+
+            container.textContent = error.message;
+        }
+
+    }, 250);
+}
+
 
 function drawRoutes(){
     clearRouteHighlights();
@@ -492,8 +658,46 @@ function renderClusters(){
     }
 }
 
+
+//severity options according to admin settings
+function updateSeverityOptions(){
+    if(!dynamicMap){
+        return;
+    }
+
+    const maxSeverity = dynamicMap.maxSeverity;
+
+    if(!Number.isInteger(maxSeverity) || maxSeverity < 1){
+        return;
+    }
+
+    const previousValue = hazardSeverity.value;
+
+    hazardSeverity.replaceChildren();
+
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "Select severity";
+
+    hazardSeverity.appendChild(placeholder);
+
+    for(let i = 1; i <= maxSeverity; i++){
+        const option = document.createElement("option");
+
+        option.value = String(i);
+        option.textContent = String(i);
+
+        hazardSeverity.appendChild(option);
+    }
+
+    if(previousValue !== "" && Number(previousValue) <= maxSeverity){
+        hazardSeverity.value = previousValue;
+    }
+}
+
 function renderDynamicMap(){
     renderClusters();
+    updateSeverityOptions();
     for(let i = 0; i < cellButtons.length; i++){
         const button = cellButtons[i];
         const terrain = staticMap.terrain[i];
@@ -663,6 +867,112 @@ function createHazardCard(hazard){
     return card;
 }
 
+
+//show area hierarchy and current risks
+function renderAreas(areas){
+    areaList.replaceChildren();
+
+    const types = ["", "City", "Zone", "Street", "Landmark"];
+
+    for(const area of areas){
+
+        const row = document.createElement("div");
+        row.className = "area-row";
+
+        if(areaView === "outline"){
+            row.style.paddingLeft = (8 + area.depth * 12) + "px";
+        }
+
+        const details = document.createElement("div");
+
+        const name = document.createElement("strong");
+        name.textContent = area.name;
+
+        const type = document.createElement("span");
+        type.className = "area-type";
+        type.textContent = types[area.kind];
+
+        details.append(name, type);
+
+        const risk = document.createElement("span");
+        risk.className = "area-risk";
+        risk.textContent = "Risk " + area.totalRisk;
+
+        if(area.totalRisk > 0){
+            risk.classList.add("area-risk-active");
+        }
+
+        row.append(details, risk);
+        areaList.appendChild(row);
+    }
+}
+
+//load current area totals from server
+async function loadAreas(force = false){
+    if(!dynamicMap){
+        clearAreas();
+        return;
+    }
+
+    if(!force && loadedAreaVersion === mapVersion){
+        return;
+    }
+
+    const requestId = ++areaRequestId;
+    const version = mapVersion;
+    const view = areaView;
+
+    try{
+        const data = await getAreas(view);
+
+        if(requestId !== areaRequestId || !dynamicMap || version !== mapVersion){
+            return;
+        }
+
+        if(!Array.isArray(data.areas) || data.view !== view){
+            throw new Error("Invalid area data.");
+        }
+
+        renderAreas(data.areas);
+
+        loadedAreaVersion = version;
+
+        areaStatus.textContent = data.areas.length + " areas";
+    }
+    catch(error){
+        if(requestId !== areaRequestId){
+            return;
+        }
+
+        loadedAreaVersion = -1;
+        areaList.replaceChildren();
+        areaStatus.textContent = error.message;
+    }
+}
+
+//switch between preorder and level order
+function changeAreaView(view){
+    areaView = view;
+
+    areaOutlineButton.setAttribute("aria-pressed", String(view === "outline"));
+    areaLevelsButton.setAttribute("aria-pressed", String(view === "levels"));
+
+    areaList.replaceChildren();
+    areaStatus.textContent = "Loading areas...";
+
+    loadAreas(true);
+}
+
+//clear unavailable area data
+function clearAreas(){
+    areaRequestId++;
+    loadedAreaVersion = -1;
+
+    areaList.replaceChildren();
+    areaStatus.textContent = "Area data unavailable.";
+}
+
+
 async function loadStaticMap(){
     const data = await getStaticMap();
     if(!Number.isInteger(data.width) || !Number.isInteger(data.height) || data.width <= 0 || data.height <= 0 || data.width > 256 || data.height > 256){
@@ -682,6 +992,7 @@ async function loadDynamicMap(){
     const data = await getDynamicMap(mapVersion);
     if(data.unchanged === true){
         document.getElementById("last-updated").textContent = "Last checked: " + new Date().toLocaleTimeString();
+        await loadAreas();
         return;
     }
     const totalCells = staticMap.width * staticMap.height;
@@ -700,6 +1011,7 @@ async function loadDynamicMap(){
     }
 
     renderDynamicMap();
+    await loadAreas();
     if(dynamicMap.lockMode){
         showMessage(mapMessage, "Reporting and voting are temporarily locked.", true);
     }
@@ -734,6 +1046,10 @@ async function pollMap(){
         dynamicMap = null;
         mapVersion = -1;
         renderClusters();
+        clearAreas();
+        clearPlaceSuggestions(true);
+        clearPlaceSuggestions(false);
+        updateRouteControls();
 
         renderLocationDetails();
         updateUndoControls();
@@ -787,6 +1103,7 @@ function testMap(){
         version: 1,
         isNight: false,
         refreshSeconds: 2,
+        maxSeverity: 5,
         lockMode: false,
         risk: new Array(width * height).fill(0),
         hazards: [
@@ -883,7 +1200,7 @@ async function submitReport(event){
         showMessage(reportMessage, "Select a valid hazard type.", true);
         return;
     }
-    if(!Number.isInteger(severity) || severity < 1){
+    if(!Number.isInteger(severity) || severity < 1 || severity > dynamicMap.maxSeverity){
         showMessage(reportMessage, "Select a valid severity.", true);
         return;
     }
@@ -914,6 +1231,10 @@ async function submitReport(event){
             dynamicMap = null;
             mapVersion = -1;
             renderClusters();
+            clearAreas();
+            clearPlaceSuggestions(true);
+            clearPlaceSuggestions(false);
+            updateRouteControls();
 
             showMessage(mapMessage, "Unable to refresh map and user information.", true);
             invalidateRoute("Connection lost. Route information unavailable.");
@@ -963,6 +1284,10 @@ async function submitVote(id, action){
         dynamicMap = null;
         mapVersion = -1;
         renderClusters();
+        clearAreas();
+        clearPlaceSuggestions(true);
+        clearPlaceSuggestions(false);
+        updateRouteControls();
 
         showMessage(mapMessage, "Unable to refresh map and user information.", true);
         invalidateRoute("Connection lost. Route information unavailable.");
@@ -1018,6 +1343,10 @@ async function submitUndo(){
             dynamicMap = null;
             mapVersion = -1;
             renderClusters();
+            clearAreas();
+            clearPlaceSuggestions(true);
+            clearPlaceSuggestions(false);
+            updateRouteControls();
 
             showMessage(mapMessage, "Unable to refresh map and user information.", true);
             invalidateRoute("Connection lost. Route information unavailable.");
@@ -1140,6 +1469,10 @@ async function initializeMap(){
         mapVersion = -1;
 
         renderClusters();
+        clearAreas();
+        clearPlaceSuggestions(true);
+        clearPlaceSuggestions(false);
+        updateRouteControls();
         reportButton.disabled = true;
         updateUndoControls();
 
@@ -1147,6 +1480,14 @@ async function initializeMap(){
         showMessage(document.getElementById("server-status"), "Connection problem", true);
     }
 }
+
+startSearch.addEventListener("input", function(){
+    schedulePlaceSearch(true);
+});
+
+endSearch.addEventListener("input", function(){
+    schedulePlaceSearch(false);
+});
 
 setStartButton.addEventListener("click", function(){
     setRoutePoint(true);
@@ -1158,6 +1499,15 @@ setEndButton.addEventListener("click", function(){
 
 compareRoutesButton.addEventListener("click", compareRoutes);
 clearRouteButton.addEventListener("click", clearRoute);
+
+areaOutlineButton.addEventListener("click", function(){
+    changeAreaView("outline");
+});
+
+areaLevelsButton.addEventListener("click", function(){
+    changeAreaView("levels");
+});
+
 const previewMode = new URLSearchParams(window.location.search).get("preview") === "true";
 
 if(previewMode){

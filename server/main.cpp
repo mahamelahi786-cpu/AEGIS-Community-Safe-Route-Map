@@ -26,6 +26,7 @@
 #include "server/hazard/map_routes.h"
 #include "server/leaderboard/leaderboard.h"
 #include "server/hazard/lifecycle_routes.h"
+#include "server/places/place_routes.h"
 
 static HttpServer* g_server = nullptr;
 
@@ -259,6 +260,16 @@ int main(int argc, char** argv) {
     //return shortest and safest routes
     router.add("GET", "/route", [&](const Request& r){
         return handleRouteRequest(r, auth, hazardRuntime, eventLog, settings, nowSeconds(), runtimeFailed);
+    });
+
+    //search streets and landmarks
+    router.add("GET", "/search", [&](const Request& r){
+        return handlePlaceSearch(r, auth, hazardRuntime, nowSeconds());
+    });
+
+    //return area hierarchy with risk totals
+    router.add("GET", "/areas", [&](const Request& r){
+        return handleAreasRequest(r, auth, hazardRuntime, eventLog, settings, nowSeconds(), runtimeFailed);
     });
 
     //update risks when admin changes settings

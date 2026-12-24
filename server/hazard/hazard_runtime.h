@@ -14,6 +14,8 @@ public:
     HazardStore store;
     Grid grid;
     PlaceStore places;
+    AreaTree areaTree;
+    BST placeBST;
     CountingBloom bloom;
     ExpiryManager expiryManager;
     UndoManager undoManager;
@@ -32,6 +34,15 @@ public:
         }
 
         if(!places.load(dataDir + "/places.bin", err)){
+            return false;
+        }
+
+        //build area tree and search BST
+        if(!places.buildAreaTree(areaTree, err)){
+            return false;
+        }
+
+        if(!places.buildBST(placeBST, err)){
             return false;
         }
 
