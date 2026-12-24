@@ -23,6 +23,7 @@
 #include "server/hazard/hazard_runtime.h"
 #include "server/hazard/hazard_routes.h"
 #include "server/hazard/user_event_recovery.h"
+#include "server/hazard/map_routes.h"
 #include "server/leaderboard/leaderboard.h"
 
 static HttpServer* g_server = nullptr;
@@ -219,6 +220,21 @@ int main(int argc, char** argv) {
     //connect hazard report endpoint
     router.add("POST", "/hazard/confirm", [&](const Request& r){
         return handleHazardVote(r, auth, users, hazardRuntime, eventLog, settings, nowSeconds(), runtimeFailed);
+    });
+
+    //return static map structure
+    router.add("GET", "/map/static", [&](const Request& r){
+        return handleStaticMap(r, auth, hazardRuntime, nowSeconds());
+    });
+
+    //return live map state
+    router.add("GET", "/map", [&](const Request& r){
+        return handleDynamicMap(r, auth, hazardRuntime, eventLog, settings, nowSeconds(), runtimeFailed);
+    });
+
+    //return shortest and safest routes
+    router.add("GET", "/route", [&](const Request& r){
+        return handleRouteRequest(r, auth, hazardRuntime, eventLog, settings, nowSeconds(), runtimeFailed);
     });
 
     //update risks when admin changes settings

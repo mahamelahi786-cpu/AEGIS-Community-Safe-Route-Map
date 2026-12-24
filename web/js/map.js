@@ -184,7 +184,7 @@ function getTerrainClass(terrain){
 
 function isValidRoute(route, start, end){
 
-    if(!route || route.found !== true || Array.isArray(route.path) || !Array.isArray(route.hazardIds) || route.path.length === 0 || route.steps !== route.path.length - 1 || !Number.isInteger(route.maxRisk) || route.maxRisk < 0){
+    if(!route || route.found !== true || !Array.isArray(route.path) || !Array.isArray(route.hazardIds) || route.path.length === 0 || route.steps !== route.path.length - 1 || !Number.isInteger(route.maxRisk) || route.maxRisk < 0){
         return false;
     }
 
