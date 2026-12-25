@@ -171,6 +171,31 @@
                         <p>No location selected.</p>
                     </div>
 
+                    <div id="hazard-details-panel" hidden>
+
+    <h4>Hazard Details & History</h4>
+
+    <div id="selected-hazard-details"></div>
+
+    <label for="hazard-history-order">History order</label>
+
+    <select id="hazard-history-order">
+        <option value="newest">Newest First</option>
+        <option value="oldest">Oldest First</option>
+    </select>
+
+    <p id="hazard-history-status" role="status" aria-live="polite"></p>
+
+    <div id="hazard-history-list"></div>
+
+    <button type="button"
+            id="close-hazard-details"
+            class="secondary-button">
+        Close Details
+    </button>
+
+</div>
+
                 </section>
 
                 <section class="insight-panel">
@@ -367,7 +392,7 @@
 
                 <section class="report-panel">
 
-    <h3>My Reports</h3>
+    <h3>My Reports & Votes</h3>
 
     <p id="reports-remaining">
         Reports remaining: --
@@ -392,6 +417,25 @@
        role="status"
        aria-live="polite">
     </p>
+
+    <label for="my-history-order">Activity order</label>
+
+<select id="my-history-order">
+    <option value="newest">Newest First</option>
+    <option value="oldest">Oldest First</option>
+</select>
+
+<p id="my-history-status" role="status" aria-live="polite">
+    Loading activity...
+</p>
+
+<h4>My Report History</h4>
+
+<div id="my-report-history"></div>
+
+<h4>My Vote History</h4>
+
+<div id="my-vote-history"></div>
 
 </section>
 

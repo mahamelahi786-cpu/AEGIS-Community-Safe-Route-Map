@@ -28,6 +28,7 @@
 #include "server/hazard/lifecycle_routes.h"
 #include "server/places/place_routes.h"
 #include "server/hazard/insight_routes.h"
+#include "server/hazard/history_routes.h"
 
 static HttpServer* g_server = nullptr;
 
@@ -291,6 +292,16 @@ int main(int argc, char** argv) {
     //return sorted active hazards
     router.add("GET", "/hazards", [&](const Request& r){
         return handleHazardsRequest(r, auth, hazardRuntime, eventLog, settings, nowSeconds(), runtimeFailed);
+    });
+
+    //return hazard details and history
+    router.add("GET", "/hazard", [&](const Request& r){
+        return handleHazardDetailsRequest(r, auth, hazardRuntime, eventLog, settings, nowSeconds(), runtimeFailed);
+    });
+
+    //return user's reports and votes
+    router.add("GET", "/me/history", [&](const Request& r){
+        return handleUserHistoryRequest(r, auth, hazardRuntime, eventLog, settings, nowSeconds(), runtimeFailed);
     });
 
 

@@ -1149,3 +1149,65 @@ select:focus-visible{
     color: #475569;
     font-size: 13px;
 }
+
+/* hazard details and history */
+
+#hazard-details-panel{
+    margin-top: 18px;
+    padding-top: 15px;
+    border-top: 1px solid #d1d5db;
+}
+
+#selected-hazard-details{
+    margin-bottom: 12px;
+}
+
+#selected-hazard-details p{
+    margin: 5px 0;
+    font-size: 14px;
+}
+
+#hazard-history-list,
+#my-report-history,
+#my-vote-history{
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 300px;
+    overflow-y: auto;
+    margin: 10px 0 15px;
+}
+
+#hazard-history-list .hazard-card,
+#my-report-history .hazard-card,
+#my-vote-history .hazard-card{
+    margin: 0;
+    flex-shrink: 0;
+    overflow-wrap: anywhere;
+}
+
+#hazard-history-order,
+#my-history-order{
+    width: 100%;
+    margin: 8px 0;
+}
+
+#hazard-history-status,
+#my-history-status{
+    font-size: 14px;
+    margin: 8px 0;
+}
+
+#close-hazard-details{
+    width: 100%;
+    margin-top: 8px;
+}
+
+.hazard-actions{
+    flex-wrap: wrap;
+}
+
+.hazard-actions button:disabled{
+    cursor: not-allowed;
+    opacity: 0.6;
+}

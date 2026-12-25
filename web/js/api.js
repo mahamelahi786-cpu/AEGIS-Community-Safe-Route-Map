@@ -178,3 +178,22 @@ async function getSortedHazards(order = "severity"){
 
     return await apiRequest("/hazards?" + params.toString());
 }
+
+//get hazard details and complete DLL history
+async function getHazardDetails(id, order = "newest"){
+    const params = new URLSearchParams({
+        id: id,
+        order: order
+    });
+
+    return await apiRequest("/hazard?" + params.toString());
+}
+
+//get current user's reports and votes
+async function getMyHistory(order = "newest"){
+    const params = new URLSearchParams({
+        order: order
+    });
+
+    return await apiRequest("/me/history?" + params.toString());
+}

@@ -35,7 +35,7 @@ inline Response confirmExistingHazard(uint32_t hazardId, const UserRec& user, Us
 
     EventRec event{};
 
-    if(!prepareConfirmEvent(runtime.store, log, config, hazardId, user.id, now, event, err)){
+    if(!prepareConfirmEvent(runtime.store, log, config, hazardId, user.id, now, event, err, &runtime.history)){
         if(err == "Cannot read event history"){
             return hazardReply(500, errorJson("HISTORY_ERROR", err));
         }
@@ -57,7 +57,7 @@ inline Response confirmExistingHazard(uint32_t hazardId, const UserRec& user, Us
     }
 
     //save confirmation and update expiry heap
-    if(!saveVoteWithManagers(event, log, runtime.store, runtime.grid, config, runtime.mapVersion, runtime.expiryManager, err)){
+    if(!saveVoteWithManagers(event, log, runtime.store, runtime.grid, config, runtime.mapVersion, runtime.expiryManager, err, &runtime.history)){
         runtimeFailed = true;
         return hazardReply(500, errorJson("RECOVERY_REQUIRED", err));
     }
@@ -244,7 +244,7 @@ inline Response handleHazardVote(const Request& request, Auth& auth, UserStore& 
     EventRec event{};
 
     //prepare fixed vote
-    if(!prepareFixedVoteEvent(runtime.store, log, config, hazardId, user.id, now, event, err)){
+    if(!prepareFixedVoteEvent(runtime.store, log, config, hazardId, user.id, now, event, err, &runtime.history)){
 
         if(err == "Cannot read event history"){
             return hazardReply(500, errorJson("HISTORY_ERROR", err));
@@ -253,7 +253,7 @@ inline Response handleHazardVote(const Request& request, Auth& auth, UserStore& 
     }
 
     //save fixed vote
-    if(!saveVoteWithManagers(event, log, runtime.store, runtime.grid, config, runtime.mapVersion, runtime.expiryManager, err)){
+    if(!saveVoteWithManagers(event, log, runtime.store, runtime.grid, config, runtime.mapVersion, runtime.expiryManager, err, &runtime.history)){
         runtimeFailed = true;
         return hazardReply(500, errorJson("RECOVERY_REQUIRED", err));
     }

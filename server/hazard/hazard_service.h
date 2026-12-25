@@ -1,15 +1,14 @@
 #pragma once
-
 #include <cstdint>
 #include <string>
 #include <algorithm>
 #include <limits>
-
 #include "server/hazard/hazard_events.h"
 #include "server/hazard/hazard_store.h"
 #include "server/hazard/risk.h"
 #include "server/hazard/map_version.h"
 #include "server/storage/event_log.h"
+#include "server/hazard/hazard_history.h"
 
 inline bool validateHazardReport(
     const Grid& grid,
@@ -64,31 +63,22 @@ inline uint32_t findDuplicateHazard(
     return grid.getActiveHazard(x, y, type);
 }
 
-// check whether user has already voted on this hazard
-inline bool checkPreviousVote(
-    EventLog& log,
-    uint32_t hazardId,
-    uint32_t userId,
-    int eventType,
-    bool& alreadyVoted){
+//check whether user has already voted on this hazard
+inline bool checkPreviousVote(EventLog& log, uint32_t hazardId, uint32_t userId, int eventType, bool& alreadyVoted, HazardHistory* history = nullptr){
     alreadyVoted = false;
-
-    for(uint64_t seq = 1; seq <= log.lastSeq(); seq++){
-        EventRec event{
-
-        };
-        if(!log.read(static_cast<uint32_t>(seq), event)){
-            return false;
-        }
-        if(event.targetId == hazardId && event.actorId == userId && event.evType == eventType){
-            alreadyVoted = true;
-            return true;
-        }
+    HazardHistory temporaryHistory;
+    if(history == nullptr){
+        history = &temporaryHistory;
     }
+    std::string err;
+    if(!history->sync(log, err)){
+        return false;
+    }
+    alreadyVoted = history->hasVoted(hazardId, userId, eventType);
     return true;
 }
 
-// prepare event for a new hazard
+//prepare event for a new hazard
 inline bool prepareReportEvent(const Grid& grid, HazardStore& store, EventLog& log, const ConfigRec& config, uint32_t userId, int x, int y, int type, int severity, int64_t now, EventRec& event, std::string& err){
     if(!validateHazardReport(grid, config, userId, x, y, type, severity, err)){
         return false;
@@ -188,7 +178,7 @@ inline bool saveReportEvent(EventRec& event, EventLog& log, HazardStore& store, 
     return true;
 }
 
-inline bool prepareConfirmEvent(HazardStore& store,EventLog& log,const ConfigRec& config,uint32_t hazardId,uint32_t userId,int64_t now,EventRec& event,std::string& err){
+inline bool prepareConfirmEvent(HazardStore& store,EventLog& log,const ConfigRec& config,uint32_t hazardId,uint32_t userId,int64_t now,EventRec& event,std::string& err, HazardHistory* history = nullptr){
     if(userId == 0){
         err = "Invalid user";
         return false;
@@ -210,7 +200,7 @@ inline bool prepareConfirmEvent(HazardStore& store,EventLog& log,const ConfigRec
         return false;
     }
     bool alreadyVoted = false;
-    if(!checkPreviousVote(log, hazardId, userId, EV_CONFIRM, alreadyVoted)){
+    if(!checkPreviousVote(log, hazardId, userId, EV_CONFIRM, alreadyVoted, history)){
         err = "Cannot read event history";
         return false;
     }
@@ -244,7 +234,7 @@ inline bool prepareConfirmEvent(HazardStore& store,EventLog& log,const ConfigRec
 }
 
 // prepare fixed confirmation
-inline bool prepareFixedVoteEvent(HazardStore& store, EventLog& log, const ConfigRec& config, uint32_t hazardId, uint32_t userId, int64_t now, EventRec& event, std::string& err){
+inline bool prepareFixedVoteEvent(HazardStore& store, EventLog& log, const ConfigRec& config, uint32_t hazardId, uint32_t userId, int64_t now, EventRec& event, std::string& err, HazardHistory* history = nullptr){
     if(userId == 0){
         err = "Invalid user";
         return false;
@@ -262,7 +252,8 @@ inline bool prepareFixedVoteEvent(HazardStore& store, EventLog& log, const Confi
         return false;
     }
     bool alreadyVoted = false;
-    if(!checkPreviousVote(log, hazardId, userId,EV_FIXED_VOTE, alreadyVoted)){
+
+    if(!checkPreviousVote(log, hazardId, userId, EV_FIXED_VOTE, alreadyVoted, history)){
         err = "Cannot read event history";
         return false;
     }
@@ -301,7 +292,7 @@ inline bool prepareFixedVoteEvent(HazardStore& store, EventLog& log, const Confi
 }
 
 // save Still there or fixed vote
-inline bool saveVoteEvent(EventRec& event, EventLog& log, HazardStore& store, Grid& grid, const ConfigRec& config, MapVersion& mapVersion, std::string& err){
+inline bool saveVoteEvent(EventRec& event, EventLog& log, HazardStore& store, Grid& grid, const ConfigRec& config, MapVersion& mapVersion, std::string& err, HazardHistory* history = nullptr){
     if(event.evType != EV_CONFIRM && event.evType != EV_FIXED_VOTE){
         err = "Invalid vote event";
         return false;
@@ -316,7 +307,7 @@ inline bool saveVoteEvent(EventRec& event, EventLog& log, HazardStore& store, Gr
 
     // validate again before saving
     if(event.evType == EV_CONFIRM){
-        if(!prepareConfirmEvent(store, log, config, event.targetId, event.actorId, event.time, prepared, err)){
+        if(!prepareConfirmEvent(store, log, config, event.targetId, event.actorId, event.time, prepared, err, history)){
             return false;
         }
         // preserve reputation payload supplied by user service
@@ -324,7 +315,7 @@ inline bool saveVoteEvent(EventRec& event, EventLog& log, HazardStore& store, Gr
         prepared.reserved1[0] = event.reserved1[0];
     }
     else{
-        if(!prepareFixedVoteEvent(store, log, config, event.targetId, event.actorId, event.time, prepared, err)){
+        if(!prepareFixedVoteEvent(store, log, config, event.targetId, event.actorId, event.time, prepared, err, history)){
             return false;
         }
     }

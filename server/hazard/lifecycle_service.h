@@ -483,8 +483,8 @@ inline bool saveReportWithManagers(EventRec& event, EventLog& log, HazardStore& 
 }
 
 //save vote and schedule updated expiry after confirmation
-inline bool saveVoteWithManagers(EventRec& event, EventLog& log, HazardStore& store, Grid& grid, const ConfigRec& config, MapVersion& mapVersion, ExpiryManager& expiryManager, std::string& err){
-    if(!saveVoteEvent(event, log, store, grid, config, mapVersion, err)){
+inline bool saveVoteWithManagers(EventRec& event, EventLog& log, HazardStore& store, Grid& grid, const ConfigRec& config, MapVersion& mapVersion, ExpiryManager& expiryManager, std::string& err, HazardHistory* history = nullptr){
+    if(!saveVoteEvent(event, log, store, grid, config, mapVersion, err, history)){
         return false;
     }
 

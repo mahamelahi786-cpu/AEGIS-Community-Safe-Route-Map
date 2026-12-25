@@ -43,6 +43,27 @@ let nearbyRequestId = 0;
 let loadedInsightVersion = -1;
 let loadedNearbyKey = "";
 
+let selectedHazardId = null;
+let hazardHistoryRequestId = 0;
+let myHistoryRequestId = 0;
+
+let loadedHazardHistoryKey = "";
+let loadedMyHistoryKey = "";
+const confirmedHazardIds = new Set();
+const fixedHazardIds = new Set();
+
+const hazardDetailsPanel = document.getElementById("hazard-details-panel");
+const selectedHazardDetails = document.getElementById("selected-hazard-details");
+const hazardHistoryOrder = document.getElementById("hazard-history-order");
+const hazardHistoryStatus = document.getElementById("hazard-history-status");
+const hazardHistoryList = document.getElementById("hazard-history-list");
+const closeHazardDetailsButton = document.getElementById("close-hazard-details");
+
+const myHistoryOrder = document.getElementById("my-history-order");
+const myHistoryStatus = document.getElementById("my-history-status");
+const myReportHistory = document.getElementById("my-report-history");
+const myVoteHistory = document.getElementById("my-vote-history");
+
 const nearbySteps = document.getElementById("nearby-steps");
 const nearbyStatus = document.getElementById("nearby-status");
 const nearbyList = document.getElementById("nearby-list");
@@ -598,6 +619,8 @@ function selectCell(x, y){
         );
     }
 
+    closeHazardDetails();
+
     selectedCell = {
         x: x,
         y: y
@@ -833,6 +856,325 @@ function renderHazardList(){
     }
 }
 
+//get current hazard status
+function getHazardStatus(hazard){
+    if(hazard.status === 1){
+        if(hazard.trusted){
+            return "Active - Trusted";
+        }
+
+        return "Active - Pending";
+    }
+
+    if(hazard.status === 2){
+        return "Resolved";
+    }
+
+    if(hazard.status === 3){
+        return "Expired";
+    }
+
+    if(hazard.status === 4){
+        return "Undone";
+    }
+
+    if(hazard.status === 5){
+        return "Removed";
+    }
+
+    return "Unknown";
+}
+
+//convert event time into readable date
+function formatHistoryTime(time){
+    if(!time){
+        return "--";
+    }
+
+    return new Date(time * 1000).toLocaleString();
+}
+
+//add text safely inside a container
+function addHistoryText(container, text){
+    const paragraph = document.createElement("p");
+    paragraph.textContent = text;
+    container.appendChild(paragraph);
+}
+
+//close selected hazard history
+function closeHazardDetails(){
+    selectedHazardId = null;
+    hazardHistoryRequestId++;
+    loadedHazardHistoryKey = "";
+
+    hazardDetailsPanel.hidden = true;
+    selectedHazardDetails.replaceChildren();
+    hazardHistoryList.replaceChildren();
+    hazardHistoryStatus.textContent = "";
+}
+
+//display selected hazard details and events
+function renderHazardHistory(data){
+    const hazard = data.hazard;
+
+    selectedHazardDetails.replaceChildren();
+    hazardHistoryList.replaceChildren();
+
+    const heading = document.createElement("h4");
+    heading.textContent = hazard.name + " #" + hazard.id;
+    selectedHazardDetails.appendChild(heading);
+
+    const details = [
+        "Location: (" + hazard.x + ", " + hazard.y + ")",
+        "Status: " + getHazardStatus(hazard),
+        "Severity: " + hazard.severity,
+        "Risk: " + hazard.risk,
+        "Confirmations: " + hazard.confirms,
+        "Fixed votes: " + hazard.fixedVotes,
+        "Reported: " + formatHistoryTime(hazard.createdAt),
+        "Expires: " + formatHistoryTime(hazard.expiresAt)
+    ];
+
+    if(data.resolvedAt > 0){
+        details.push("Resolved at: " + formatHistoryTime(data.resolvedAt));
+    }
+
+    if(data.ownReport){
+        details.push("This is your report.");
+    }
+
+    if(data.alreadyConfirmed){
+        details.push("You have already confirmed this hazard.");
+    }
+
+    if(data.alreadyFixed){
+        details.push("You have already voted Fixed.");
+    }
+
+    for(const detail of details){
+        addHistoryText(selectedHazardDetails, detail);
+    }
+
+    showMessage(hazardHistoryStatus, data.count + " history events");
+
+    for(const event of data.history){
+        const card = document.createElement("div");
+        card.className = "hazard-card";
+
+        const title = document.createElement("strong");
+        title.textContent = event.event;
+        card.appendChild(title);
+
+        addHistoryText(card, formatHistoryTime(event.time));
+        addHistoryText(card, "Event #" + event.seq);
+
+        hazardHistoryList.appendChild(card);
+    }
+}
+
+//load selected hazard history from server
+async function loadHazardHistory(force = false){
+    if(selectedHazardId === null || !dynamicMap || !currentUser || previewMode){
+        return;
+    }
+    const id = selectedHazardId;
+    const order = hazardHistoryOrder.value;
+    const key = mapVersion + ":" + id + ":" + order;
+
+    if(!force && loadedHazardHistoryKey === key){
+        return;
+    }
+
+    const requestId = ++hazardHistoryRequestId;
+
+    showMessage(hazardHistoryStatus, "Loading history...");
+
+    try{
+        const data = await getHazardDetails(id, order);
+
+        if(requestId !== hazardHistoryRequestId || selectedHazardId !== id){
+            return;
+        }
+
+        if(!data.ok || !data.hazard || data.hazard.id !== id || !Array.isArray(data.history)){
+            throw new Error("Invalid hazard history response.");
+        }
+
+        renderHazardHistory(data);
+        loadedHazardHistoryKey = key;
+    }
+
+    catch(error){
+        if(requestId !== hazardHistoryRequestId){
+            return;
+        }
+
+        selectedHazardDetails.replaceChildren();
+        hazardHistoryList.replaceChildren();
+        loadedHazardHistoryKey = "";
+
+        showMessage(hazardHistoryStatus, error.message, true);
+    }
+}
+
+//open history of selected hazard
+function openHazardDetails(id){
+    if(!dynamicMap || !currentUser || previewMode){
+        return;
+    }
+
+    selectedHazardId = id;
+    loadedHazardHistoryKey = "";
+    hazardDetailsPanel.hidden = false;
+    selectedHazardDetails.replaceChildren();
+    hazardHistoryList.replaceChildren();
+
+    loadHazardHistory(true);
+}
+
+//create card for user's report or vote
+function createHistoryCard(item){
+    const hazard = item.hazard;
+    const activity = item.activity;
+
+    const card = document.createElement("div");
+    card.className = "hazard-card";
+
+    const heading = document.createElement("h4");
+    heading.textContent = hazard.name + " #" + hazard.id;
+    card.appendChild(heading);
+
+    const details = [
+        "Location: (" + hazard.x + ", " + hazard.y + ")",
+        "Activity: " + activity.event,
+        "Activity time: " + formatHistoryTime(activity.time),
+        "Current status: " + getHazardStatus(hazard),
+        "Severity: " + hazard.severity
+    ];
+
+    for(const detail of details){
+        addHistoryText(card, detail);
+    }
+
+    const detailsButton = document.createElement("button");
+    detailsButton.type = "button";
+    detailsButton.className = "secondary-button";
+    detailsButton.textContent = "View Details";
+
+    detailsButton.addEventListener("click", function(){
+        openHazardDetails(hazard.id);
+
+        hazardDetailsPanel.scrollIntoView({
+            behavior: "smooth",
+            block: "start"
+        });
+    });
+
+    card.appendChild(detailsButton);
+
+    return card;
+}
+
+//display user's reports and votes
+function renderMyHistory(data){
+    myReportHistory.replaceChildren();
+    myVoteHistory.replaceChildren();
+
+    confirmedHazardIds.clear();
+    fixedHazardIds.clear();
+
+    for(const item of data.votes){
+        if(item.activity.eventType === 3){
+            confirmedHazardIds.add(item.hazard.id);
+        }
+
+        if(item.activity.eventType === 4){
+            fixedHazardIds.add(item.hazard.id);
+        }
+    }
+
+    showMessage(myHistoryStatus, data.reportCount + " reports | " + data.voteCount + " votes");
+
+    if(data.reports.length === 0){
+        addHistoryText(myReportHistory, "No reports yet.");
+    }
+
+    for(const item of data.reports){
+        myReportHistory.appendChild(createHistoryCard(item));
+    }
+
+    if(data.votes.length === 0){
+        addHistoryText(myVoteHistory, "No votes yet.");
+    }
+
+    for(const item of data.votes){
+        myVoteHistory.appendChild(createHistoryCard(item));
+    }
+    renderHazardList();
+}
+
+//load current user's activity from server
+async function loadMyHistory(force = false){
+    if(!dynamicMap || !currentUser || previewMode){
+        return;
+    }
+
+    const userId = currentUser.id;
+    const order = myHistoryOrder.value;
+    const key = mapVersion + ":" + userId + ":" + order;
+
+    if(!force && loadedMyHistoryKey === key){
+        return;
+    }
+
+    const requestId = ++myHistoryRequestId;
+
+    showMessage(myHistoryStatus, "Loading activity...");
+
+    try{
+        const data = await getMyHistory(order);
+
+        if(requestId !== myHistoryRequestId || !currentUser || currentUser.id !== userId){
+            return;
+        }
+
+        if(!data.ok || !Array.isArray(data.reports) || !Array.isArray(data.votes) || data.reportCount !== data.reports.length || data.voteCount !== data.votes.length){
+            throw new Error("Invalid user history response.");
+        }
+
+        loadedMyHistoryKey = key;
+        renderMyHistory(data);
+    }
+
+    catch(error){
+        if(requestId !== myHistoryRequestId){
+            return;
+        }
+
+        myReportHistory.replaceChildren();
+        myVoteHistory.replaceChildren();
+        loadedMyHistoryKey = "";
+        confirmedHazardIds.clear();
+        fixedHazardIds.clear();
+        renderHazardList();
+
+        showMessage(myHistoryStatus, error.message, true);
+    }
+}
+
+//clear personal activity when connection is lost
+function clearMyHistory(){
+    myHistoryRequestId++;
+    loadedMyHistoryKey = "";
+    confirmedHazardIds.clear();
+    fixedHazardIds.clear();
+
+    myReportHistory.replaceChildren();
+    myVoteHistory.replaceChildren();
+
+    showMessage(myHistoryStatus, "Activity unavailable.");
+}
+
 function createHazardCard(hazard){
     const card = document.createElement("div");
     card.className = "hazard-card";
@@ -873,11 +1215,22 @@ function createHazardCard(hazard){
     fixedButton.className = "secondary-button";
     fixedButton.textContent = "Fixed";
 
-    const votingDisabled = !currentUser || dynamicMap.lockMode || requestInProgress; 
-    
-    stillButton.disabled = votingDisabled || currentUser?.id === hazard.reporterId;
+    const votingDisabled = !currentUser || dynamicMap.lockMode || requestInProgress || (!previewMode && loadedMyHistoryKey !== mapVersion + ":" + currentUser?.id + ":" + myHistoryOrder.value);
 
-    fixedButton.disabled = votingDisabled;
+    const alreadyConfirmed = confirmedHazardIds.has(hazard.id);
+    const alreadyFixed = fixedHazardIds.has(hazard.id);
+
+    stillButton.disabled = votingDisabled || currentUser?.id === hazard.reporterId || alreadyConfirmed;
+
+    fixedButton.disabled = votingDisabled || alreadyFixed;
+
+    if(alreadyConfirmed){
+        stillButton.textContent = "Already Confirmed";
+    }
+
+    if(alreadyFixed){
+        fixedButton.textContent = "Already Voted Fixed";
+    }
 
     stillButton.addEventListener("click", function(){
         submitVote(hazard.id, "still");
@@ -887,9 +1240,19 @@ function createHazardCard(hazard){
         submitVote(hazard.id, "fixed");
     });
 
+    const detailsButton = document.createElement("button");
+    detailsButton.type = "button";
+    detailsButton.className = "secondary-button";
+    detailsButton.textContent = "View Details";
+
+    detailsButton.addEventListener("click", function(){
+        openHazardDetails(hazard.id);
+    });
+
     actions.appendChild(stillButton);
     actions.appendChild(fixedButton);
-
+    actions.appendChild(detailsButton);
+    card.appendChild(actions);
     card.appendChild(actions);
 
     return card;
@@ -1262,7 +1625,9 @@ async function loadDynamicMap(){
         await loadAreas();
         await Promise.all([
             loadInsights(),
-            loadNearbyHazards()
+            loadNearbyHazards(),
+            loadHazardHistory(),
+            loadMyHistory()
         ]);
         return;
     }
@@ -1285,7 +1650,9 @@ async function loadDynamicMap(){
     await loadAreas();
     await Promise.all([
         loadInsights(),
-        loadNearbyHazards()
+        loadNearbyHazards(),
+        loadHazardHistory(),
+        loadMyHistory()
     ]);
     if(dynamicMap.lockMode){
         showMessage(mapMessage, "Reporting and voting are temporarily locked.", true);
@@ -1324,6 +1691,8 @@ async function pollMap(){
         clearAreas();
         clearInsights();
         clearNearbyHazards();
+        closeHazardDetails();
+        clearMyHistory();
         clearPlaceSuggestions(true);
         clearPlaceSuggestions(false);
         updateRouteControls();
@@ -1514,6 +1883,8 @@ async function submitReport(event){
             clearAreas();
             clearInsights();
             clearNearbyHazards();
+            closeHazardDetails();
+            clearMyHistory();
             clearPlaceSuggestions(true);
             clearPlaceSuggestions(false);
             updateRouteControls();
@@ -1569,6 +1940,8 @@ async function submitVote(id, action){
         clearAreas();
         clearInsights();
         clearNearbyHazards();
+        closeHazardDetails();
+        clearMyHistory();
         clearPlaceSuggestions(true);
         clearPlaceSuggestions(false);
         updateRouteControls();
@@ -1628,6 +2001,8 @@ async function submitUndo(){
             clearAreas();
             clearInsights();
             clearNearbyHazards();
+            closeHazardDetails();
+            clearMyHistory();
             clearPlaceSuggestions(true);
             clearPlaceSuggestions(false);
             updateRouteControls();
@@ -1649,6 +2024,8 @@ async function handleLogout(){
     }
     requestInProgress = true;
     stopPolling();
+    closeHazardDetails();
+    clearMyHistory();
     try{
         if(sessionStorage.getItem("aegis_token")){
             await logout();
@@ -1756,6 +2133,8 @@ async function initializeMap(){
         clearAreas();
         clearInsights();
         clearNearbyHazards();
+        closeHazardDetails();
+        clearMyHistory();
         clearPlaceSuggestions(true);
         clearPlaceSuggestions(false);
         updateRouteControls();
@@ -1805,8 +2184,18 @@ hazardSort.addEventListener("change", function(){
     loadInsights(true);
 });
 
- hazardType.addEventListener("change", clearReportMessage);
-    hazardSeverity.addEventListener("change", clearReportMessage);
+hazardType.addEventListener("change", clearReportMessage);
+hazardSeverity.addEventListener("change", clearReportMessage);
+
+hazardHistoryOrder.addEventListener("change", function(){
+    loadHazardHistory(true);
+});
+
+closeHazardDetailsButton.addEventListener("click", closeHazardDetails);
+
+myHistoryOrder.addEventListener("change", function(){
+    loadMyHistory(true);
+});
 
 const previewMode = new URLSearchParams(window.location.search).get("preview") === "true";
 

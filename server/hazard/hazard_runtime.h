@@ -8,6 +8,7 @@
 #include "server/ds/bloom.h"
 #include "server/places/place_store.h"
 #include "server/hazard/lifecycle_service.h"
+#include "server/hazard/hazard_history.h"
 
 class HazardRuntime{
 public:
@@ -20,8 +21,10 @@ public:
     ExpiryManager expiryManager;
     UndoManager undoManager;
     RecycleManager recycleManager;
+    HazardHistory history;
     MapVersion mapVersion;
     bool night = false;
+
 
     explicit HazardRuntime(int64_t now) : mapVersion(now){
 
@@ -92,8 +95,14 @@ public:
             if(!undoManager.rebuild(store, *log, err)){
                 return false;
             }
+
+            if(!history.rebuild(*log, err)){
+                return false;
+            }
         }
         else{
+            history.clear();
+
             if(!undoManager.rebuild(store, err)){
                 return false;
             }
