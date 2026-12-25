@@ -121,7 +121,42 @@
                         High risk
                     </span>
 
+                    <span>
+                        <i class="legend-box legend-trusted"></i>
+                        Trusted hazard
+                    </span>
+
+                    <span>
+                        <i class="legend-box legend-pending"></i>
+                        Pending hazard
+                    </span>
+
+
+
                 </div>
+
+
+                <div class="hazard-code-legend">
+
+    <p>
+        <strong>Hazard codes:</strong>
+        PT - Pothole,
+        MH - Open Manhole,
+        SN - Snatching,
+        DK - Dark Street,
+        FL - Flooding,
+        CN - Construction,
+        RB - Road Blockage,
+        AC - Accident.
+    </p>
+
+    <p>
+        Number = severity. + = additional hazards.
+        The marker shows the highest-risk hazard.
+        Select a cell to view all active hazards.
+    </p>
+
+</div>
 
                 <p id="last-updated">
                     Waiting for map data...
@@ -228,7 +263,9 @@
     <h3>Plan Your Route</h3>
 
     <p class="route-description">
-        Search for a street or landmark, or select a location directly on the map.
+        Choose a search result to confirm a location immediately.
+        Alternatively, select a map cell and use the corresponding button.
+        Confirmed locations remain selected until changed or cleared.
     </p>
 
     <div class="route-location">
@@ -249,8 +286,7 @@
          hidden></div>
 </div>
 
-        <p id="route-start-label">Not selected</p>
-
+    <p id="route-start-label" aria-live="polite">Not selected</p>
         <button type="button"
                 id="set-start-button"
                 class="secondary-button"
@@ -277,8 +313,7 @@
          hidden></div>
 </div>
 
-        <p id="route-end-label">Not selected</p>
-
+    <p id="route-end-label" aria-live="polite">Not selected</p>
         <button type="button"
                 id="set-end-button"
                 class="secondary-button"

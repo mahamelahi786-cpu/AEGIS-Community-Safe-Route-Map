@@ -784,8 +784,9 @@ select:focus-visible{
     position: absolute;
     bottom: 1px;
     right: 2px;
-    font-size: 9px;
+    font-size: 8px;
     font-weight: bold;
+    line-height: 1;
     background: white;
     color: #123044;
     border-radius: 2px;
@@ -1210,4 +1211,68 @@ select:focus-visible{
 .hazard-actions button:disabled{
     cursor: not-allowed;
     opacity: 0.6;
+}
+
+
+/* Hazard map markers */
+
+.hazard-marker{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 80%;
+    height: 80%;
+    margin: auto;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    box-sizing: border-box;
+    line-height: 1;
+    pointer-events: none;
+}
+
+.map-cell[data-route] .hazard-marker{
+    height: 65%;
+    margin: 0 auto auto;
+    transform: translateY(-2px);
+}
+
+.marker-trusted{
+    border-style: solid;
+}
+
+.marker-pending{
+    border-style: dashed;
+}
+
+.marker-code{
+    font-size: clamp(8px, 1vw, 11px);
+    font-weight: bold;
+}
+
+.marker-severity{
+    font-size: clamp(8px, 1vw, 10px);
+    font-weight: bold;
+}
+
+/* Hazard marker legend */
+
+.legend-trusted{
+    border: 2px solid var(--navy);
+    background: transparent;
+}
+
+.legend-pending{
+    border: 2px dashed var(--navy);
+    background: transparent;
+}
+
+.hazard-code-legend{
+    margin-top: 12px;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.hazard-code-legend p{
+    margin: 5px 0;
 }

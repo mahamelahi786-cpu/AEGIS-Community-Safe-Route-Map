@@ -37,6 +37,8 @@ const endSearchState = {
 let areaView = "outline";
 let areaRequestId = 0;
 let loadedAreaVersion = -1;
+const areaNames = new Map();
+const landmarkNames = new Map();
 
 let insightRequestId = 0;
 let nearbyRequestId = 0;
@@ -159,6 +161,10 @@ function updateRouteControls(){
     startSearch.disabled = !dynamicMap;
     endSearch.disabled = !dynamicMap;
 
+    setStartButton.textContent = routeStart ? "Change Start to Selected Cell" : "Set Selected Cell as Start";
+
+    setEndButton.textContent = routeEnd ? "Change Destination to Selected Cell" : "Set Selected Cell as Destination";
+
     compareRoutesButton.disabled = !routeStart || !routeEnd || !dynamicMap || routeLoading;
 
     document.getElementById("route-start-label").textContent = routeStart ?
@@ -191,6 +197,17 @@ function invalidateRoute(message = ""){
     updateRouteControls();
 }
 
+//get actual name of selected map cell
+function getCellLocationName(x, y){
+    const index = getCellIndex(x, y);
+
+    if(staticMap.terrain[index] === 2){
+        return landmarkNames.get(x + ":" + y) || "Landmark";
+    }
+
+    return areaNames.get(staticMap.street[index]) || "Road";
+}
+
 function setRoutePoint(isStart, place = null){
     if(!dynamicMap || !staticMap){
         return;
@@ -216,7 +233,7 @@ function setRoutePoint(isStart, place = null){
     const point = {
         x: x,
         y: y,
-        name: place ? place.name : ""
+        name: place ? place.name : getCellLocationName(x, y)
     };
 
     if(isStart){
@@ -300,20 +317,8 @@ function schedulePlaceSearch(isStart){
     const input = isStart ? startSearch : endSearch;
     const container = isStart ? startSuggestions : endSuggestions;
     const state = isStart ? startSearchState : endSearchState;
-
     clearPlaceSuggestions(isStart);
-
-    if(isStart){
-        routeStart = null;
-    }
-    else{
-        routeEnd = null;
-    }
-
-    invalidateRoute();
-
     const prefix = input.value.trim();
-
     if(!prefix || !dynamicMap){
         return;
     }
@@ -324,7 +329,6 @@ function schedulePlaceSearch(isStart){
     container.textContent = "Searching...";
 
     state.timer = setTimeout(async function(){
-
         try{
             const data = await getPlaceSuggestions(prefix);
 
@@ -471,6 +475,11 @@ async function compareRoutes(){
         return;
     }
 
+    if(routeStart.x === routeEnd.x && routeStart.y === routeEnd.y){
+        showMessage(routeMessage, "Start and destination are the same. Please choose a different destination.", true);
+        return;
+    }
+
     if(previewMode){
         showMessage(routeMessage, "Live route calculation requires the backend.", true);
         return;
@@ -552,6 +561,40 @@ function clearReportMessage(){
     clearTimeout(reportMessageTimer);
     reportMessageTimer = null;
     showMessage(reportMessage, "");
+}
+
+//store area and landmark names for quick lookup
+function updateAreaNames(areas){
+    areaNames.clear();
+    landmarkNames.clear();
+
+    for(const area of areas){
+        areaNames.set(area.id, area.name);
+
+        if(area.kind === 4){
+            const key = area.x + ":" + area.y;
+            landmarkNames.set(key, area.name);
+        }
+    }
+}
+
+//get area name using its ID
+function getAreaName(id){
+    if(areaNames.has(id)){
+        return areaNames.get(id);
+    }
+
+    return "Unknown (ID: " + id + ")";
+}
+
+//get landmark name using coordinates
+function getLandmarkName(x, y){
+    const key = x + ":" + y;
+    if(landmarkNames.has(key)){
+        return landmarkNames.get(key);
+    }
+
+    return "Unknown landmark";
 }
 
 function renderStaticMap(){
@@ -746,9 +789,74 @@ function updateSeverityOptions(){
     }
 }
 
+//group active hazards according to their cell
+function groupHazardsByCell(){
+    const groups = new Map();
+
+    for(const hazard of dynamicMap.hazards){
+        const index = getCellIndex(hazard.x, hazard.y);
+
+        if(!groups.has(index)){
+            groups.set(index, []);
+        }
+
+        groups.get(index).push(hazard);
+    }
+
+    return groups;
+}
+
+//select the hazard with highest risk
+function getPrimaryHazard(hazards){
+    let primary = hazards[0];
+
+    for(const hazard of hazards){
+        if(hazard.risk > primary.risk || (hazard.risk === primary.risk && hazard.severity > primary.severity)){
+            primary = hazard;
+        }
+    }
+
+    return primary;
+}
+
+//create marker for the most risky hazard
+function createHazardMarker(hazards){
+    const primary = getPrimaryHazard(hazards);
+
+    const marker = document.createElement("span");
+    marker.className = "hazard-marker";
+
+    if(primary.trusted){
+        marker.classList.add("marker-trusted");
+    }
+
+    else{
+        marker.classList.add("marker-pending");
+    }
+
+    const code = document.createElement("span");
+    code.className = "marker-code";
+    code.textContent = primary.code || "?";
+
+    const severity = document.createElement("span");
+    severity.className = "marker-severity";
+    severity.textContent = primary.severity;
+
+    if(hazards.length > 1){
+        code.textContent += "+";
+    }
+
+    marker.append(code, severity);
+
+    marker.setAttribute("aria-hidden", "true");
+
+    return marker;
+}
+
 function renderDynamicMap(){
     renderClusters();
     updateSeverityOptions();
+    const hazardGroups = groupHazardsByCell();
     for(let i = 0; i < cellButtons.length; i++){
         const button = cellButtons[i];
         const terrain = staticMap.terrain[i];
@@ -756,28 +864,40 @@ function renderDynamicMap(){
 
         const x = i % staticMap.width;
         const y = Math.floor(i / staticMap.width);
-
         button.classList.remove("risk-low","risk-medium","risk-high");
         const riskClass = getRiskClass(risk);
+
         if(terrain !== 0 && riskClass !== ""){
             button.classList.add(riskClass);
         }
 
-        if(risk > 0 && terrain !== 0){
-            button.textContent = terrain === 2 ? "L!" : "!";
-        }
-        else{
-            button.textContent = terrain === 2 ? "L" : "";
+        const hazards = hazardGroups.get(i) || [];
+
+        button.replaceChildren();
+        if(hazards.length > 0 && terrain !== 0){
+            button.appendChild(createHazardMarker(hazards));
         }
 
-        const description = getTerrainName(terrain) + " at (" + x + ", " + y + "), Risk: " + risk;
+        else if(terrain === 2){
+            button.textContent = "L";
+        }
+
+        let description = getTerrainName(terrain) + " at (" + x + ", " + y + "), Risk: " + risk;
+        for(const hazard of hazards){
+            description += "; " + hazard.name + ", Severity: " + hazard.severity;
+
+            if(hazard.trusted){
+                description += ", Trusted";
+            }
+            else{
+                description += ", Pending";
+            }
+        }
         button.title = description;
         button.setAttribute("aria-label", description);
     }
-
     updateStatistics();
     renderLocationDetails();
-
     drawRoutes();
     updateRouteControls();
 }
@@ -816,19 +936,27 @@ function renderLocationDetails(){
     const details = [
         "Coordinates: (" + x + ", " + y + ")",
         "Location type: " + getTerrainName(terrain),
-        "Zone ID: " + zone,
-        "Street ID: " + street,
-        "Current risk: " + (dynamicMap ? dynamicMap.risk[index] : "Loading...")
+        "Zone: " + getAreaName(zone),
+        "Street: " + getAreaName(street)
     ];
 
+    if(terrain === 2){
+        details.push("Landmark: " + getLandmarkName(x, y));
+    }
+    details.push("Current risk: " + (dynamicMap ? dynamicMap.risk[index] : "Unavailable"));
     for(const detail of details){
         const paragraph = document.createElement("p");
         paragraph.textContent = detail;
         locationDetails.appendChild(paragraph);
     }
 
-    reportLocation.textContent =
-        "Reporting at (" + x + ", " + y + ")";
+    let locationName = getAreaName(street);
+
+    if(terrain === 2){
+        locationName = getLandmarkName(x, y);
+    }
+
+    reportLocation.textContent = "Reporting at " + locationName + " (" + x + ", " + y + ")";
 
     reportButton.disabled = !dynamicMap || !currentUser || dynamicMap.lockMode || requestInProgress;
     renderHazardList();
@@ -836,8 +964,13 @@ function renderLocationDetails(){
 
 function renderHazardList(){
     hazardList.replaceChildren();
-    if(selectedCell === null || dynamicMap === null){
-        hazardList.textContent = "Waiting for hazard data...";
+    if(!dynamicMap){
+        hazardList.textContent = "Hazard data unavailable.";
+        return;
+    }
+
+    if(selectedCell === null){
+        hazardList.textContent = "Select a location to view active hazards.";
         return;
     }
 
@@ -1253,7 +1386,6 @@ function createHazardCard(hazard){
     actions.appendChild(fixedButton);
     actions.appendChild(detailsButton);
     card.appendChild(actions);
-    card.appendChild(actions);
 
     return card;
 }
@@ -1315,7 +1447,6 @@ async function loadAreas(force = false){
 
     try{
         const data = await getAreas(view);
-
         if(requestId !== areaRequestId || !dynamicMap || version !== mapVersion){
             return;
         }
@@ -1324,9 +1455,10 @@ async function loadAreas(force = false){
             throw new Error("Invalid area data.");
         }
 
+        updateAreaNames(data.areas);
         renderAreas(data.areas);
-
         loadedAreaVersion = version;
+        renderLocationDetails();
 
         areaStatus.textContent = data.areas.length + " areas";
     }
@@ -1760,6 +1892,7 @@ function testMap(){
                 y: 3,
                 type: 1,
                 name: "Pothole",
+                code: "PT",
                 severity: 4,
                 risk: 2,
                 confirms: 0,
@@ -1775,6 +1908,7 @@ function testMap(){
                 y: 8,
                 type: 2,
                 name: "Open Manhole",
+                code: "MH",
                 severity: 5,
                 risk: 5,
                 confirms: 2,
