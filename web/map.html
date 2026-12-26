@@ -36,6 +36,55 @@
 
     <main class="map-page">
 
+        <nav class="app-tabs" role="tablist" aria-label="Community navigation">
+
+    <button type="button"
+            id="tab-map"
+            class="app-tab active"
+            role="tab"
+            aria-selected="true"
+            aria-controls="view-map"
+            tabindex="0">
+        Map
+    </button>
+
+    <button type="button"
+            id="tab-insights"
+            class="app-tab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="view-insights"
+            tabindex="-1">
+        Safety Insights
+    </button>
+
+    <button type="button"
+            id="tab-activity"
+            class="app-tab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="view-activity"
+            tabindex="-1">
+        My Activity
+    </button>
+
+    <button type="button"
+            id="tab-leaderboard"
+            class="app-tab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="view-leaderboard"
+            tabindex="-1">
+        Leaderboard
+    </button>
+
+</nav>
+
+    <div id="view-map"
+        class="app-view"
+        role="tabpanel"
+        aria-labelledby="tab-map">
+
         <section class="map-intro">
 
             <div>
@@ -51,17 +100,17 @@
 
             <div class="stat-card">
                 <p>Active Hazards</p>
-                <strong id="active-count">0</strong>
+                <strong id="active-count">--</strong>
             </div>
 
             <div class="stat-card">
                 <p>Trusted Hazards</p>
-                <strong id="trusted-count">0</strong>
+                <strong id="trusted-count">--</strong>
             </div>
 
             <div class="stat-card">
                 <p>Pending Hazards</p>
-                <strong id="pending-count">0</strong>
+                <strong id="pending-count">--</strong>
             </div>
 
         </section>
@@ -79,7 +128,17 @@
 
                 <p class="map-instruction">
                     Select a road or landmark to view its details.
+                    Use arrow keys to navigate and Enter or Space to select a location.
+                    On smaller screens, scroll the map horizontally to explore all locations.
                 </p>
+
+                <div id="stale-map-warning" class="stale-map-warning" role="alert" hidden>
+                    <strong>Live map unavailable</strong>
+                    <p>Live hazard information is unavailable.
+                        Any displayed hazards may be outdated.
+                        Do not rely on this map for current safety conditions.
+                        If the connection does not recover, refresh the page.</p>
+                    </div>
 
                 <div class="map-scroll">
 
@@ -426,6 +485,19 @@
                 </section>
 
 
+                            </aside>
+
+        </div>
+        </div>
+
+        <div id="view-activity"
+            class="app-view"
+            role="tabpanel"
+            aria-labelledby="tab-activity"
+        hidden>
+
+    <h2 class="dashboard-heading">My Activity</h2>
+
                 <section class="report-panel">
 
     <h3>My Reports & Votes</h3>
@@ -445,9 +517,14 @@
     <button type="button"
             id="undo-button"
             class="secondary-button"
+            aria-keyshortcuts="U"
             disabled>
         Undo Last Report
     </button>
+
+    <p class="map-instruction">
+        Keyboard shortcut: Press U while focused on the map to undo your last eligible report.
+    </p>
 
     <p id="undo-message"
        role="status"
@@ -474,6 +551,18 @@
 <div id="my-vote-history"></div>
 
 </section>
+
+</div>
+
+<div id="view-insights"
+     class="app-view"
+     role="tabpanel"
+     aria-labelledby="tab-insights"
+     hidden>
+
+    <h2 class="dashboard-heading">Safety Insights</h2>
+
+    <div class="community-dashboard">
 
 
 <section class="area-panel">
@@ -569,6 +658,17 @@
 
 </section>
 
+    </div>
+
+</div>
+
+<div id="view-leaderboard"
+     class="app-view"
+     role="tabpanel"
+     aria-labelledby="tab-leaderboard"
+     hidden>
+
+    <h2 class="dashboard-heading">Leaderboard</h2>
 
 <section class="leaderboard-panel">
 
@@ -589,9 +689,7 @@
 
 </section>
 
-            </aside>
-
-        </div>
+                 </div>
 
     </main>
 

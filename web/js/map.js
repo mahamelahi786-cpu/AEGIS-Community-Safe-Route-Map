@@ -6,6 +6,7 @@ let mapVersion = -1;
 let selectedCell = null;
 
 let cellButtons = [];
+let focusedCellIndex = -1;
 
 let pollingTimer = null;
 let refreshSeconds = 2;
@@ -96,6 +97,7 @@ const routeMessage = document.getElementById("route-message");
 const routeResults = document.getElementById("route-results");
 
 const cityGrid = document.getElementById("city-grid");
+const staleMapWarning = document.getElementById("stale-map-warning");
 const locationDetails = document.getElementById("location-details");
 const hazardList = document.getElementById("hazard-list");
 
@@ -115,9 +117,9 @@ const reportsRemaining = document.getElementById("reports-remaining");
 const userReputation = document.getElementById("user-reputation");
 
 function updateUndoControls(){
-    if(!currentUser){
+    if(!currentUser || !dynamicMap){
         undoButton.disabled = true;
-        undoDetails.textContent = "No report available to undo.";
+        undoDetails.textContent = "Undo unavailable. User or map data unavailable.";
         reportsRemaining.textContent = "Reports remaining: --";
         userReputation.textContent = "Reputation: --";
         return;
@@ -128,7 +130,7 @@ function updateUndoControls(){
 
     const target = currentUser.undoTarget;
 
-    undoButton.disabled = !target || !dynamicMap || requestInProgress || (dynamicMap.lockMode && currentUser.role !== "admin");
+    undoButton.disabled = !target || requestInProgress || (dynamicMap.lockMode && currentUser.role !== "admin");
 
     if(!target){
         undoDetails.textContent = "No eligible report available to undo.";
@@ -410,6 +412,63 @@ function getCellIndex(x, y){
     return y * staticMap.width + x;
 }
 
+//update keyboard focus on map
+function setMapFocus(index, moveFocus = true){
+    if(index < 0 || index >= cellButtons.length || cellButtons[index].disabled){
+        return;
+    }
+
+    if(focusedCellIndex >= 0 && cellButtons[focusedCellIndex]){
+        cellButtons[focusedCellIndex].tabIndex = -1;
+    }
+
+    focusedCellIndex = index;
+    cellButtons[index].tabIndex = 0;
+
+    if(moveFocus){
+        cellButtons[index].focus();
+    }
+}
+
+//navigate map using arrow keys
+function handleMapKeydown(event, x, y){
+    let dx = 0;
+    let dy = 0;
+
+    if(event.key === "ArrowUp"){
+        dy = -1;
+    }
+    else if(event.key === "ArrowDown"){
+        dy = 1;
+    }
+    else if(event.key === "ArrowLeft"){
+        dx = -1;
+    }
+    else if(event.key === "ArrowRight"){
+        dx = 1;
+    }
+    else{
+        return;
+    }
+
+    event.preventDefault();
+
+    let nextX = x + dx;
+    let nextY = y + dy;
+
+    while(nextX >= 0 && nextX < staticMap.width && nextY >= 0 && nextY < staticMap.height){
+        const index = getCellIndex(nextX, nextY);
+
+        if(!cellButtons[index].disabled){
+            setMapFocus(index);
+            return;
+        }
+
+        nextX += dx;
+        nextY += dy;
+    }
+}
+
 function getTerrainName(terrain){
     if(terrain === 0){
         return "Building";
@@ -601,6 +660,7 @@ function getLandmarkName(x, y){
 function renderStaticMap(){
     cityGrid.replaceChildren();
     cellButtons = [];
+    focusedCellIndex = -1;
     cityGrid.style.gridTemplateColumns = `repeat(${staticMap.width}, minmax(24px, 1fr))`;
 
     for(let y = 0; y < staticMap.height; y++){
@@ -625,8 +685,18 @@ function renderStaticMap(){
 
             else{
                 button.setAttribute("aria-pressed", "false");
+                button.tabIndex = -1;
+
+                button.addEventListener("focus", function(){
+                    setMapFocus(index, false);
+                });
+
+                button.addEventListener("keydown", function(event){
+                    handleMapKeydown(event, x, y);
+                });
 
                 button.addEventListener("click", function(){
+                    setMapFocus(index, false);
                     selectCell(x, y);
                 });
             }
@@ -640,6 +710,13 @@ function renderStaticMap(){
         }
     }
 
+    const firstIndex = cellButtons.findIndex(function(button){
+        return !button.disabled;
+    });
+
+    if(firstIndex !== -1){
+        setMapFocus(firstIndex, false);
+    }
     document.getElementById("map-dimensions").textContent = staticMap.width + " × " + staticMap.height;
 }
 
@@ -972,6 +1049,32 @@ function renderDynamicMap(){
     updateRouteControls();
 }
 
+//show or remove outdated map warning
+function setMapUnavailable(unavailable){
+    staleMapWarning.hidden = !unavailable;
+    cityGrid.classList.toggle("stale-map", unavailable);
+
+    if(unavailable){
+        showMessage(document.getElementById("server-status"), "Connection problem", true);
+        document.getElementById("active-count").textContent = "--";
+        document.getElementById("trusted-count").textContent = "--";
+        document.getElementById("pending-count").textContent = "--";
+        document.getElementById("day-night-status").textContent = "Unavailable";
+        document.getElementById("leaderboard-list").textContent = "Leaderboard currently unavailable.";
+        document.getElementById("current-user").textContent = "User unavailable";
+
+        for(const button of cellButtons){
+            const description = button.getAttribute("aria-label");
+
+            if(description && !description.startsWith("Outdated data: ")){
+                const warning = "Outdated data: " + description;
+                button.setAttribute("aria-label", warning);
+                button.title = warning;
+            }
+        }
+    }
+}
+
 function updateStatistics(){
     let active = dynamicMap.hazards.length;
     let trusted = 0;
@@ -1265,12 +1368,18 @@ function createHistoryCard(item){
     detailsButton.textContent = "View Details";
 
     detailsButton.addEventListener("click", function(){
+        if(!dynamicMap || !currentUser || previewMode){
+            return;
+        }
+
+        switchAppTab("tab-map", true);
+        selectCell(hazard.x, hazard.y);
         openHazardDetails(hazard.id);
 
         hazardDetailsPanel.scrollIntoView({
             behavior: "smooth",
             block: "start"
-        });
+         });
     });
 
     card.appendChild(detailsButton);
@@ -1849,6 +1958,10 @@ async function loadDynamicMap(){
     }
 
     renderDynamicMap();
+    setMapUnavailable(false);
+    if(routeMessage.textContent.trim() === "Connection lost. Route information unavailable."){
+        showMessage(routeMessage, "Connection restored. Compare routes again.");
+    }
     await loadAreas();
     await Promise.all([
         loadInsights(),
@@ -1889,6 +2002,7 @@ async function pollMap(){
 
         dynamicMap = null;
         mapVersion = -1;
+        setMapUnavailable(true);
         renderClusters();
         clearAreas();
         clearInsights();
@@ -2083,6 +2197,7 @@ async function submitReport(event){
             currentUser = null;
             dynamicMap = null;
             mapVersion = -1;
+            setMapUnavailable(true);
             renderClusters();
             clearAreas();
             clearInsights();
@@ -2140,6 +2255,7 @@ async function submitVote(id, action){
         currentUser = null;
         dynamicMap = null;
         mapVersion = -1;
+        setMapUnavailable(true);
         renderClusters();
         clearAreas();
         clearInsights();
@@ -2201,6 +2317,7 @@ async function submitUndo(){
             currentUser = null;
             dynamicMap = null;
             mapVersion = -1;
+            setMapUnavailable(true);
             renderClusters();
             clearAreas();
             clearInsights();
@@ -2250,6 +2367,23 @@ async function handleLogout(){
 reportForm.addEventListener("submit", submitReport);
 undoButton.addEventListener("click", submitUndo);
 
+//undo report using keyboard shortcut
+document.addEventListener("keydown", function(event){
+    if(event.key.toLowerCase() !== "u" || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.defaultPrevented || event.isComposing){
+        return;
+    }
+
+    if(!cityGrid.contains(document.activeElement)){
+        return;
+    }
+
+    if(undoButton.disabled || requestInProgress){
+        return;
+    }
+
+    event.preventDefault();
+    submitUndo();
+});
 
 document.getElementById("logout-button")
     .addEventListener("click", handleLogout);
@@ -2332,6 +2466,7 @@ async function initializeMap(){
 
         dynamicMap = null;
         mapVersion = -1;
+        setMapUnavailable(true);
 
         renderClusters();
         clearAreas();
@@ -2349,6 +2484,64 @@ async function initializeMap(){
         showMessage(document.getElementById("server-status"), "Connection problem", true);
     }
 }
+
+const appTabs = document.querySelectorAll(".app-tab");
+const appViews = document.querySelectorAll(".app-view");
+
+//show selected application tab
+function switchAppTab(tabId, moveFocus = false){
+    const selectedTab = document.getElementById(tabId);
+
+    if(!selectedTab){
+        return;
+    }
+
+    const viewId = selectedTab.getAttribute("aria-controls");
+
+    for(const tab of appTabs){
+        const isSelected = tab.id === tabId;
+
+        tab.classList.toggle("active", isSelected);
+        tab.setAttribute("aria-selected", String(isSelected));
+        tab.tabIndex = isSelected ? 0 : -1;
+    }
+
+    for(const view of appViews){
+        view.hidden = view.id !== viewId;
+    }
+
+    if(moveFocus){
+        selectedTab.focus();
+    }
+}
+
+//handle mouse and keyboard navigation
+appTabs.forEach(function(tab, index){
+    tab.addEventListener("click", function(){
+        switchAppTab(tab.id);
+    });
+
+    tab.addEventListener("keydown", function(event){
+        let nextIndex = index;
+        if(event.key === "ArrowRight"){
+            nextIndex = (index + 1) % appTabs.length;
+        }
+        else if(event.key === "ArrowLeft"){
+            nextIndex = (index - 1 + appTabs.length) % appTabs.length;
+        }
+        else if(event.key === "Home"){
+            nextIndex = 0;
+        }
+        else if(event.key === "End"){
+            nextIndex = appTabs.length - 1;
+        }
+        else{
+            return;
+        }
+        event.preventDefault();
+        switchAppTab(appTabs[nextIndex].id, true);
+    });
+});
 
 startSearch.addEventListener("input", function(){
     schedulePlaceSearch(true);
