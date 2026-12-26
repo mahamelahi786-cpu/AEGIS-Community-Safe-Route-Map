@@ -1,5 +1,6 @@
 let staticMap = null;
 let dynamicMap = null;
+let selectedClusterKey = null;
 
 let mapVersion = -1;
 let selectedCell = null;
@@ -678,20 +679,74 @@ function selectCell(x, y){
     loadNearbyHazards();
 }
 
+//identify cluster using its cell coordinates
+function getClusterKey(cluster){
+    return cluster.cells.map(function(cell){
+        return cell.x + ":" + cell.y;
+    }).sort().join("|");
+}
+
+//remove previous cluster highlighting
+function clearClusterHighlight(){
+    for(const button of cellButtons){
+        button.classList.remove("cluster-highlight");
+    }
+}
+
+//highlight all cells of selected cluster
+function highlightCluster(cluster){
+    clearClusterHighlight();
+
+    for(const cell of cluster.cells){
+        const index = getCellIndex(cell.x, cell.y);
+
+        if(cellButtons[index]){
+            cellButtons[index].classList.add("cluster-highlight");
+        }
+    }
+}
+
+//select or deselect a cluster
+function toggleClusterHighlight(cluster){
+    const key = getClusterKey(cluster);
+
+    if(selectedClusterKey === key){
+        selectedClusterKey = null;
+    }
+
+    else{
+        selectedClusterKey = key;
+    }
+
+    renderClusters();
+}
+
 function renderClusters(){
 
     const clusterList = document.getElementById("cluster-list");
     const clusterCount = document.getElementById("cluster-count");
 
     clusterList.replaceChildren();
+    clearClusterHighlight();
 
     if(!dynamicMap || !Array.isArray(dynamicMap.clusters)){
+        selectedClusterKey = null;
         clusterCount.textContent = "--";
         clusterList.textContent = "Cluster data unavailable.";
         return;
     }
 
     const clusters = dynamicMap.clusters;
+    const selectedCluster = clusters.find(function(cluster){
+        return getClusterKey(cluster) === selectedClusterKey;
+    });
+
+    if(selectedCluster){
+        highlightCluster(selectedCluster);
+    }
+    else{
+        selectedClusterKey = null;
+    }
 
     clusterCount.textContent = clusters.length + " active " +
         (clusters.length === 1 ? "cluster" : "clusters");
@@ -725,17 +780,13 @@ function renderClusters(){
 
         const area = document.createElement("p");
 
-        area.textContent = "Area: (" + cluster.minX + ", " +
-            cluster.minY + ") to (" + cluster.maxX + ", " +
-            cluster.maxY + ")";
+        area.textContent = "Area: (" + cluster.minX + ", " + cluster.minY + ") to (" + cluster.maxX + ", " + cluster.maxY + ")";
 
         const cells = document.createElement("div");
         cells.className = "cluster-cells";
 
         for(const cell of cluster.cells){
-
             const location = document.createElement("span");
-
             location.className = "cluster-cell";
             location.textContent = "(" + cell.x + ", " + cell.y + ")";
 
@@ -747,6 +798,25 @@ function renderClusters(){
         card.appendChild(risk);
         card.appendChild(area);
         card.appendChild(cells);
+
+        const highlightButton = document.createElement("button");
+        highlightButton.type = "button";
+        highlightButton.className = "secondary-button cluster-highlight-button";
+        const isSelected = getClusterKey(cluster) === selectedClusterKey;
+
+        highlightButton.textContent = isSelected ? "Clear Highlight" : "Highlight on Map";
+
+        highlightButton.setAttribute("aria-pressed", String(isSelected));
+
+        if(isSelected){
+            card.classList.add("cluster-selected");
+        }
+
+        highlightButton.addEventListener("click", function(){
+            toggleClusterHighlight(cluster);
+        });
+
+        card.appendChild(highlightButton);
 
         clusterList.appendChild(card);
     }

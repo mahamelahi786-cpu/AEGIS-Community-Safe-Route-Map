@@ -1276,3 +1276,40 @@ select:focus-visible{
 .hazard-code-legend p{
     margin: 5px 0;
 }
+
+/* Selected hazard cluster */
+
+.cluster-card.cluster-selected{
+    border-color: #7c3aed;
+    border-left-color: #7c3aed;
+    background: #f5f3ff;
+}
+
+.cluster-highlight-button{
+    width: 100%;
+    margin-top: 12px;
+}
+
+.cluster-highlight-button[aria-pressed="true"]{
+    background: #6d28d9;
+    color: white;
+    border-color: #6d28d9;
+}
+
+.map-cell.cluster-highlight{
+    z-index: 2;
+}
+
+.map-cell.cluster-highlight::before{
+    content: "";
+    position: absolute;
+    inset: -3px;
+    border: 3px solid #d946ef;
+    border-radius: 5px;
+    pointer-events: none;
+}
+
+.cluster-highlight-button:focus-visible{
+    outline: 2px solid #6d28d9;
+    outline-offset: 3px;
+}
