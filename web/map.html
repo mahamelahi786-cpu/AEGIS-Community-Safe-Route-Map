@@ -720,6 +720,39 @@
 
     </footer>
 
+    <dialog id="confirmation-dialog"
+        class="confirmation-dialog"
+        aria-labelledby="confirmation-title"
+        aria-describedby="confirmation-message">
+
+    <div class="confirmation-icon" aria-hidden="true">
+        ↶
+    </div>
+
+    <h3 id="confirmation-title">Confirm Action</h3>
+
+    <p id="confirmation-message"></p>
+
+    <form method="dialog" class="confirmation-actions">
+
+        <button type="submit"
+                value="cancel"
+                class="confirmation-cancel"
+                autofocus>
+            Cancel
+        </button>
+
+        <button type="submit"
+                value="confirm"
+                id="confirmation-button"
+                class="confirmation-confirm">
+            Confirm
+        </button>
+
+    </form>
+
+</dialog>
+
     <script src="js/config.js"></script>
     <script src="js/api.js"></script>
     <script src="js/map.js"></script>

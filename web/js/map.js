@@ -2386,6 +2386,27 @@ function testMap(){
     showMessage(mapMessage, "Frontend preview only — not live community data.");
 }
 
+function showConfirmation(title, message, buttonText){
+    const dialog = document.getElementById("confirmation-dialog");
+    if(dialog.open){
+        return Promise.resolve(false);
+    }
+
+    document.getElementById("confirmation-title").textContent = title;
+    document.getElementById("confirmation-message").textContent = message;
+    document.getElementById("confirmation-button").textContent = buttonText;
+
+    dialog.returnValue = "";
+
+    return new Promise((resolve) => {
+        dialog.addEventListener("close", () => {
+            resolve(dialog.returnValue === "confirm");
+        }, {once: true});
+
+        dialog.showModal();
+    });
+}
+
 async function submitReport(event){
     event.preventDefault();
     clearReportMessage();
@@ -2531,9 +2552,23 @@ async function submitUndo(){
 
     const target = currentUser.undoTarget;
 
-    const confirmed = window.confirm(`Undo your report #${target.id} at (${target.x}, ${target.y})?`);
+    const confirmed = await showConfirmation(
+        "Undo hazard report?",
+        `Are you sure you want to undo your report #${target.id} at (${target.x}, ${target.y})? It will be removed from the active map.`,
+        "Yes, Undo"
+    );
 
     if(!confirmed){
+        return;
+    }
+
+    if(requestInProgress || !currentUser || !dynamicMap || !currentUser.undoTarget || currentUser.undoTarget.id !== target.id){
+        showMessage(undoMessage, "Report is no longer available to undo.", true);
+        return;
+    }
+
+    if(dynamicMap.lockMode && currentUser.role !== "admin"){
+        showMessage(undoMessage, "Undo is temporarily locked.", true);
         return;
     }
 
