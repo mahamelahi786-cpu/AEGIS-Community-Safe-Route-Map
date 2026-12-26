@@ -132,6 +132,26 @@
                     On smaller screens, scroll the map horizontally to explore all locations.
                 </p>
 
+    <section class="location-explorer" aria-labelledby="explore-heading">
+
+        <h4 id="explore-heading">Explore Locations</h4>
+
+        <p class="explore-description">
+            Choose a category to find locations on the map.
+        </p>
+
+        <div id="location-categories" class="location-categories">
+        </div>
+
+        <p id="explore-status" role="status" aria-live="polite">
+            Loading locations...
+        </p>
+
+        <div id="category-locations" class="category-locations">
+        </div>
+
+</section>
+
                 <div id="stale-map-warning" class="stale-map-warning" role="alert" hidden>
                     <strong>Live map unavailable</strong>
                     <p>Live hazard information is unavailable.

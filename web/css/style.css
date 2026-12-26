@@ -1480,3 +1480,111 @@ select:focus-visible{
         font-size: 13px;
     }
 }
+
+.map-cell.landmark{
+    font-size: clamp(14px, 1.5vw, 20px);
+    line-height: 1;
+}
+
+.map-cell.landmark[data-route]{
+    font-size: 13px;
+}
+
+/* Quick location explorer */
+
+.location-explorer{
+    margin: 16px 0;
+    padding: 14px;
+    background: #f8fafc;
+    border: 1px solid #dbe3ed;
+    border-radius: 10px;
+}
+
+.location-explorer h4{
+    margin: 0 0 6px;
+    color: var(--navy);
+    font-size: 16px;
+}
+
+.explore-description{
+    font-size: 13px;
+    color: #64748b;
+    margin: 0 0 12px;
+}
+
+.location-categories{
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+    gap: 8px;
+}
+
+.location-category-button{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 10px 4px;
+    background: white;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    color: var(--navy);
+    cursor: pointer;
+    min-width: 0;
+}
+
+.category-icon{
+    font-size: 23px;
+}
+
+.location-category-button strong{
+    font-size: 12px;
+}
+
+.location-category-button small{
+    font-size: 11px;
+    color: #64748b;
+}
+
+.location-category-button:hover,
+.location-category-button[aria-pressed="true"]{
+    background: #e0f2f1;
+    border-color: #0f766e;
+}
+
+.location-category-button:focus-visible,
+.category-location-button:focus-visible{
+    outline: 3px solid #2563eb;
+    outline-offset: 2px;
+}
+
+.location-category-button:disabled{
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+#explore-status{
+    font-size: 13px;
+    color: #475569;
+    margin: 12px 0 6px;
+}
+
+.category-locations{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.category-location-button{
+    padding: 8px 12px;
+    border: 1px solid #0f766e;
+    border-radius: 6px;
+    background: white;
+    color: #0f766e;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.category-location-button:hover{
+    background: #e0f2f1;
+}

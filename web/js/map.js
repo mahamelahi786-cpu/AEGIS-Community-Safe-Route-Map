@@ -42,6 +42,26 @@ let loadedAreaVersion = -1;
 const areaNames = new Map();
 const landmarkNames = new Map();
 
+let selectedCategory = null;
+
+const locationCategories = document.getElementById("location-categories");
+const categoryLocations = document.getElementById("category-locations");
+const exploreStatus = document.getElementById("explore-status");
+
+const landmarkCategories = [
+    {name: "Hospitals", keyword: "hospital", icon: "🏥"},
+    {name: "Markets", keyword: "market", icon: "🛒"},
+    {name: "Parks", keyword: "park", icon: "🌳"},
+    {name: "Schools", keyword: "school", icon: "🏫"},
+    {name: "Pharmacies", keyword: "pharmacy", icon: "💊"},
+    {name: "Mosques", keyword: "mosque", icon: "🕌"},
+    {name: "Police", keyword: "police", icon: "👮"},
+    {name: "Cafes", keyword: "cafe", icon: "☕"},
+    {name: "Bus Stops", keyword: "bus stop", icon: "🚌"},
+    {name: "Libraries", keyword: "library", icon: "📚"},
+    {name: "Shopping", keyword: "shopping", icon: "🛍️"}
+];
+
 let insightRequestId = 0;
 let nearbyRequestId = 0;
 let loadedInsightVersion = -1;
@@ -657,6 +677,210 @@ function getLandmarkName(x, y){
     return "Unknown landmark";
 }
 
+//get icon according to landmark name
+function getLandmarkIcon(x, y){
+    const name = (landmarkNames.get(x + ":" + y) || "").toLowerCase();
+    if(name.includes("market")){
+        return "🛒";
+    }
+    else if(name.includes("hospital")){
+        return "🏥";
+    }
+    else if(name.includes("shopping")){
+        return "🛍️";
+    }
+    else if(name.includes("pharmacy")){
+        return "💊";
+    }
+    else if(name.includes("park")){
+        return "🌳";
+    }
+    else if(name.includes("school")){
+        return "🏫";
+    }
+    else if(name.includes("mosque")){
+        return "🕌";
+    }
+    else if(name.includes("police")){
+        return "👮";
+    }
+    else if(name.includes("cafe")){
+        return "☕";
+    }
+    else if(name.includes("bus stop")){
+        return "🚌";
+    }
+    else if(name.includes("library")){
+        return "📚";
+    }
+
+    return "L";
+}
+
+//update landmark icons after loading names
+function updateLandmarkIcons(){
+    if(!staticMap || !dynamicMap){
+        return;
+    }
+
+    for(let i = 0; i < cellButtons.length; i++){
+        if(staticMap.terrain[i] !== 2){
+            continue;
+        }
+
+        const button = cellButtons[i];
+        const x = i % staticMap.width;
+        const y = Math.floor(i / staticMap.width);
+
+        if(!button.querySelector(".hazard-marker")){
+            button.textContent = getLandmarkIcon(x, y);
+        }
+
+        const description = button.getAttribute("aria-label");
+        const name = landmarkNames.get(x + ":" + y);
+
+        if(name && description){
+            const updatedDescription = description.replace(
+                "Landmark at (",
+                name + " at ("
+            );
+
+            button.setAttribute("aria-label", updatedDescription);
+            button.title = updatedDescription;
+        }
+    }
+}
+
+//find landmarks belonging to selected category
+function getCategoryLocations(category){
+    const locations = [];
+    for(const [key, name] of landmarkNames){
+        if(name.toLowerCase().includes(category.keyword)){
+            const coordinates = key.split(":");
+
+            locations.push({
+                name: name,
+                x: Number(coordinates[0]),
+                y: Number(coordinates[1])
+            });
+        }
+    }
+
+    return locations;
+}
+
+//select and display landmark on map
+function exploreLocation(place){
+    if(!staticMap || !dynamicMap){
+        return;
+    }
+
+    const index = getCellIndex(place.x, place.y);
+    const button = cellButtons[index];
+
+    if(!button || button.disabled){
+        return;
+    }
+
+    selectCell(place.x, place.y);
+    setMapFocus(index, false);
+
+    button.focus({preventScroll: true});
+
+    button.scrollIntoView({
+        behavior: "auto",
+        block: "center",
+        inline: "center"
+    });
+}
+
+//display locations of selected category
+function renderCategoryLocations(){
+    categoryLocations.replaceChildren();
+
+    if(!dynamicMap){
+        exploreStatus.textContent = "Locations currently unavailable.";
+        return;
+    }
+
+    if(selectedCategory === null){
+        exploreStatus.textContent = "Choose a location category.";
+        return;
+    }
+
+    const category = landmarkCategories[selectedCategory];
+    const locations = getCategoryLocations(category);
+
+    exploreStatus.textContent = locations.length + (locations.length === 1 ? " location found" : " locations found");
+    for(const place of locations){
+        const button = document.createElement("button");
+
+        button.type = "button";
+        button.className = "category-location-button";
+        button.textContent = category.icon + " " + place.name;
+
+        button.addEventListener("click", function(){
+            exploreLocation(place);
+        });
+
+        categoryLocations.appendChild(button);
+    }
+}
+
+//display available location categories
+function renderLocationCategories(){
+    locationCategories.replaceChildren();
+
+    if(!dynamicMap){
+        renderCategoryLocations();
+        return;
+    }
+
+    for(let i = 0; i < landmarkCategories.length; i++){
+        const category = landmarkCategories[i];
+        const locations = getCategoryLocations(category);
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "location-category-button";
+        button.disabled = locations.length === 0;
+
+        button.setAttribute("aria-pressed", String(selectedCategory === i));
+
+        const icon = document.createElement("span");
+        icon.className = "category-icon";
+        icon.textContent = category.icon;
+        icon.setAttribute("aria-hidden", "true");
+
+        const name = document.createElement("strong");
+        name.textContent = category.name;
+
+        const count = document.createElement("small");
+        count.textContent = locations.length + (locations.length === 1 ? " location" : " locations");
+
+        button.append(icon, name, count);
+
+        button.addEventListener("click", function(){
+            if(selectedCategory === i){
+                selectedCategory = null;
+            }
+            else{
+                selectedCategory = i;
+            }
+
+            for(let j = 0; j < locationCategories.children.length; j++){
+                locationCategories.children[j].setAttribute("aria-pressed", String(selectedCategory === j));
+            }
+
+            renderCategoryLocations();
+        });
+
+        locationCategories.appendChild(button);
+    }
+
+    renderCategoryLocations();
+}
+
 function renderStaticMap(){
     cityGrid.replaceChildren();
     cellButtons = [];
@@ -702,7 +926,8 @@ function renderStaticMap(){
             }
 
             if(terrain === 2){
-                button.textContent = "L";
+                button.textContent =
+                (x, y);
             }
 
             cityGrid.appendChild(button);
@@ -1026,10 +1251,17 @@ function renderDynamicMap(){
         }
 
         else if(terrain === 2){
-            button.textContent = "L";
+            button.textContent = getLandmarkIcon(x, y);
         }
 
-        let description = getTerrainName(terrain) + " at (" + x + ", " + y + "), Risk: " + risk;
+        let locationName = getTerrainName(terrain);
+
+        if(terrain === 2){
+            locationName = landmarkNames.get(x + ":" + y) || "Landmark";
+        }
+
+        let description = locationName + " at (" + x + ", " + y + "), Risk: " + risk;
+
         for(const hazard of hazards){
             description += "; " + hazard.name + ", Severity: " + hazard.severity;
 
@@ -1635,6 +1867,12 @@ async function loadAreas(force = false){
         }
 
         updateAreaNames(data.areas);
+        updateLandmarkIcons();
+
+        if(locationCategories.children.length === 0){
+            renderLocationCategories();
+        }
+
         renderAreas(data.areas);
         loadedAreaVersion = version;
         renderLocationDetails();
@@ -1672,6 +1910,10 @@ function clearAreas(){
 
     areaList.replaceChildren();
     areaStatus.textContent = "Area data unavailable.";
+    selectedCategory = null;
+    locationCategories.replaceChildren();
+    categoryLocations.replaceChildren();
+    exploreStatus.textContent = "Locations currently unavailable.";
 }
 
 //display hazard information
